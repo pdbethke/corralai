@@ -590,6 +590,15 @@ only the authored one.
   `swiftRan` add every swift-testing `Test run with N tests` and the
   `Executed N tests` that closes each outermost XCTest suite (reading the
   last of each counted 5 where 8 ran on 6.4.2).
+- **Swift 6.5 renames the coverage flags corral passes, and adds a build cache.** On the
+  6.5-dev `nightly-main` build (2026-11-28) `--enable-code-coverage` and `--show-codecov-path`
+  still work and corral's Swift tests pass, but each prints a warning that it is deprecated and
+  "will be removed in a future release". The new names are `--enable-coverage` (not in 6.4.3, so
+  `CoverageCmd` cannot switch before 6.5 is the oldest Swift it runs, or it reads the version)
+  and `--show-coverage-path [<mode>]` (already an alias on 6.4.2). The same build adds
+  `--enable-build-caching` with `--enable-build-cache-prefix-mapping`, "allowing copies of a
+  package at different paths to share cached outputs", which is what the Swift run-cache
+  exemption and the warm-`.build` trap above are about; nothing is built on it until it ships.
 - **`( set -e; … ) || echo …` makes `set -e` inert inside the subshell**: bash
   ignores errexit in a command whose status is tested by `||`. In the CI
   provisioning script that shape would have linked a partly unpacked Swift

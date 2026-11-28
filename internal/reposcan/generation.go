@@ -756,7 +756,12 @@ package reposcan
 // rather than by its killing test alone. And a run killed for a timeout, or
 // stopped, now has its descendants killed too, not only its process group:
 // swift test's test runner is in a group of its own and was left running in
-// the tree. Behaviour bump; the shape is unchanged.
+// the tree. And on the workspace substrate no Swift file is given new bytes in
+// the whole second its current ones were written (waitOutGrain): Swift
+// 6.3.2's driver judged a source unchanged within that second, so a stopped
+// mutant's restored original ran the mutant's code, and a mutant written in
+// its original's second could be graded as the original. Behaviour bump; the
+// shape is unchanged.
 const VerdictGeneration = "65"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every

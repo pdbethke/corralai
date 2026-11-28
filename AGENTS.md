@@ -536,8 +536,17 @@ only the authored one.
   lines reached corral only when the run ended (Swift 6.3.2 and 6.4.3; `NSUnbufferedIO=YES` changed
   nothing on Linux), so the run goes through `stdbuf -oL -eL`, and a host without `stdbuf` uses no
   stop line. And `swift test` starts each test runner in a process group of its own, so killing the
-  run's group left the runner going on in the tree; `sandbox.KillProcessGroup` now also stops and
-  kills every descendant it finds in `/proc` (Linux only), which a timeout uses too. A stopped run
+  run's group left the runner going on in the tree; the group kill (`killProcGroup` in
+  `internal/sandbox/proc_unix.go`, which a timeout uses too, and `sandbox.StopRun`, the watch's) now
+  also stops and kills every descendant it finds in `/proc`. Without `/proc` (macOS) it cannot, so
+  there the workspace stops no run at a line (`sandbox.KillsWholeTree`). A stopped run, like a
+  timed-out one, leaves the failure hook's `mktemp -d` directory behind (its EXIT trap does not run
+  on SIGKILL). And a stopped run is short, which exposed a third trap: Swift 6.3.2's driver judges a
+  source unchanged when it is rewritten within the same whole second, so the original restored at
+  once after a stopped mutant ran the mutant's code on the next build. A Swift workspace's every write
+  and restore now waits out the file's second (`lang.SourceMtimeGrainer`, `adequacy.WithSourceMtimeGrain`,
+  `waitOutGrain`); declared per language because applied to all it pushed corral's own test suite
+  past its 10-minute limit. A stopped run
   writes no swift-testing record, so its kill is named from the printed line and confirmed by a
   repeat, never by confirm-alone. `adequacy.TestScoreStopsARealSwiftMutantAtItsFirstFailingTest`
   runs it against the real toolchain.

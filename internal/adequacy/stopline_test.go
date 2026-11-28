@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -184,5 +185,80 @@ func TestAWorkspaceRunThatPrintsItsFailureLineFailsWhateverItsExit(t *testing.T)
 		if err != nil || ok {
 			t.Fatalf("run %d: ok=%v err=%v, want a failing run", i, ok, err)
 		}
+	}
+}
+
+// A run asked to stop at a line with no stdbuf on PATH is not made at all:
+// made unwatched, it would run to its end while the report said mutant runs
+// stopped at their first failure.
+func TestARunToStopWithNoStdbufIsNotMade(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(sh, filepath.Join(bin, "sh")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	w := NewWorkspaceRunner(wsTree(t, map[string]string{"a.txt": "x\n"}), time.Minute)
+	if err := w.StopsAtLine(); err == nil {
+		t.Fatal("StopsAtLine said it can stop a run with no stdbuf on PATH")
+	}
+	if _, err := w.RunTest(withStopAt(context.Background(), isFail), nil, []string{"sh", "-c", "echo ok"}); err == nil || !strings.Contains(err.Error(), "stdbuf") {
+		t.Fatalf("err = %v, want the run refused for want of stdbuf", err)
+	}
+}
+
+// A file the workspace writes never gets new bytes in the same whole second
+// as the bytes it holds: a build that judges a source unchanged by its mtime
+// at one-second grain (the Swift driver, on Swift 6.3.2) would otherwise
+// keep the object compiled from the bytes before, so a mutant written in the
+// second its original was could be graded as the original, and the original
+// restored in the second its mutant was could run the mutant's code (seen
+// after a mutant's run stopped at its first failing test). Both the write
+// and the restore wait for the next second when they must, and a quick
+// command still sees the mutant.
+func TestAWorkspaceWriteNeverChangesAFileWithinTheSecondOfItsLastWrite(t *testing.T) {
+	root := wsTree(t, map[string]string{"a.txt": "original\n"})
+	w := NewWorkspaceRunner(root, time.Minute, WithSourceMtimeGrain(time.Second))
+	second := func() int64 {
+		fi, err := os.Stat(filepath.Join(root, "a.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.ModTime().Unix()
+	}
+	for i := 0; i < 3; i++ {
+		before := second()
+		_, out, err := w.RunTestDetailed(context.Background(), map[string]string{"a.txt": "mutant\n"}, []string{"sh", "-c", "cat a.txt; stat -c %Y a.txt"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := strings.Fields(string(out))
+		if len(f) != 2 || f[0] != "mutant" {
+			t.Fatalf("the run saw %q, want the mutant", out)
+		}
+		during := f[1]
+		after := second()
+		if during == strconv.FormatInt(before, 10) {
+			t.Errorf("round %d: the mutant was written in second %s, the second the original was", i, during)
+		}
+		if strconv.FormatInt(after, 10) == during {
+			t.Errorf("round %d: the original was restored in second %s, the second the mutant was", i, during)
+		}
+		if got := read(t, root, "a.txt"); got != "original\n" {
+			t.Fatalf("restored %q", got)
+		}
+	}
+	// Writing the bytes a file already holds never waits.
+	start := time.Now()
+	for i := 0; i < 3; i++ {
+		if _, err := w.RunTest(context.Background(), map[string]string{"a.txt": "original\n"}, []string{"true"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if took := time.Since(start); took > 900*time.Millisecond {
+		t.Errorf("three runs that change no bytes took %s: an unchanged write waited", took)
 	}
 }

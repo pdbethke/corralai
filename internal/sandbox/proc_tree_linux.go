@@ -11,6 +11,11 @@ import (
 	"strings"
 )
 
+// KillsWholeTree reports whether killing a run kills every process it
+// started, those in process groups of their own included: on Linux, where
+// descendants reads them from /proc.
+func KillsWholeTree() bool { return true }
+
 // descendants is every process whose chain of parents reaches root, read
 // from /proc: each /proc/<pid>/stat gives the process's parent as the second
 // field after its parenthesised name (which may itself hold spaces or

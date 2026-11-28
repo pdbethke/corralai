@@ -115,3 +115,8 @@ func runCommand(cmd *exec.Cmd) error {
 // Windows sends only Kill, so it is not asked; Release after Wait is what
 // keeps a handle from naming another process there.
 func runDone(*exec.Cmd) bool { return false }
+
+// KillsWholeTree reports whether killing a run kills every process it
+// started: the job object a guarded command runs in holds every process it
+// starts, and is closed with KILL_ON_JOB_CLOSE.
+func KillsWholeTree() bool { return true }

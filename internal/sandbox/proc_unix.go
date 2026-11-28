@@ -33,14 +33,21 @@ const maxTreeRounds = 10
 // another while the rest are listed, the tree is listed again until a round
 // finds none it has not stopped, and then every one of them and the group
 // are killed. A process that left the tree by having its parent exit first
-// is found only if it stayed in the group.
+// is found only if it stayed in the group, and so is one the command itself
+// (which is never stopped) starts in a new group after the last round.
+//
+// The tree is walked only while the command has not been waited for
+// (runDone): a cancellation can reach here just after cmd.Wait reaped it,
+// when its pid may already name another process, whose children the walk
+// would then stop and kill. After that only the group is killed, as before
+// the walk existed.
 func killProcGroup(cmd *exec.Cmd) error {
 	if cmd.Process == nil {
 		return nil
 	}
 	root := cmd.Process.Pid
 	seen := map[int]bool{}
-	for round := 0; round < maxTreeRounds; round++ {
+	for round := 0; round < maxTreeRounds && !runDone(cmd); round++ {
 		found := false
 		for _, pid := range descendants(root) {
 			if !seen[pid] {

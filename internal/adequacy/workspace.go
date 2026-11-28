@@ -48,6 +48,8 @@ type WorkspaceRunner struct {
 	// once for the whole runner's lifetime) is the load-bearing part of
 	// this field's contract.
 	perRunEnv func() (env []string, cleanup func())
+	// mtimeGrain: see WithSourceMtimeGrain.
+	mtimeGrain time.Duration
 	// treeEnv is set by WithTreeEnv and DELIBERATELY never read by this
 	// runner: the option is declared as a WorkspaceOption purely so a caller
 	// can pass it in the same list as every other option, but it applies per
@@ -120,6 +122,14 @@ func WithWorkspaceMaxOutput(n int) WorkspaceOption {
 // sets this option.
 func WithPerRunEnv(f func() (env []string, cleanup func())) WorkspaceOption {
 	return func(w *WorkspaceRunner) { w.perRunEnv = f }
+}
+
+// WithSourceMtimeGrain is the grain at which the language's build judges a
+// source unchanged by its mtime (lang.SourceMtimeGrain): no file is given
+// new bytes within the grain its current ones were written in (waitOutGrain).
+// 0 is a language that declares none, whose writes never wait.
+func WithSourceMtimeGrain(g time.Duration) WorkspaceOption {
+	return func(w *WorkspaceRunner) { w.mtimeGrain = g }
 }
 
 // WithTreeEnv supplies extra "VAR=value" env assignments derived from the
@@ -297,6 +307,7 @@ func (w *WorkspaceRunner) applyFiles(files map[string]string) (restore func() er
 		for i := len(fileLedger) - 1; i >= 0; i-- {
 			s := fileLedger[i]
 			if s.existed {
+				waitOutGrain(root, s.rel, s.original, w.mtimeGrain)
 				if werr := root.WriteFile(s.rel, s.original, 0o600); werr != nil {
 					errs = append(errs, fmt.Errorf("adequacy: restoring %s: %w", s.rel, werr))
 				}
@@ -348,12 +359,54 @@ func (w *WorkspaceRunner) applyFiles(files map[string]string) (restore func() er
 			dirsCreated = append(dirsCreated, created...)
 		}
 		fileLedger = append(fileLedger, savedFile{rel: rel, original: orig, existed: existed})
+		waitOutGrain(root, rel, []byte(files[rel]), w.mtimeGrain)
 		if werr := root.WriteFile(rel, []byte(files[rel]), 0o600); werr != nil {
 			return restore, fmt.Errorf("adequacy: writing %s: %w", rel, werr)
 		}
 	}
 	return restore, nil
 }
+
+// waitOutGrain returns once writing data to rel would give the file an
+// mtime in a later grain (whole seconds, for a grain of one) than the one it
+// has: at once for no grain, when rel does not exist, when it already holds
+// data, or when it was last written in an earlier grain.
+//
+// A build that judges a source unchanged by its mtime at a coarse grain
+// keeps the object compiled from the bytes before a change made within that
+// grain: Swift 6.3.2's did at one second (lang.SourceMtimeGrainer on the
+// Swift plugin says what was run). A mutant's run stopped at its first
+// failing test is short, and the original restored at once then ran the
+// mutant's code; in the other direction a mutant written in its original's
+// grain could be graded as the original. So every write and restore of the
+// workspace goes after the file's grain, for a language that declares one
+// (WithSourceMtimeGrain). It costs at most one grain per write, and only to a
+// run shorter than that.
+func waitOutGrain(root *os.Root, rel string, data []byte, grain time.Duration) {
+	if grain <= 0 {
+		return
+	}
+	fi, err := root.Stat(rel)
+	if err != nil {
+		return
+	}
+	if cur, rerr := root.ReadFile(rel); rerr == nil && bytes.Equal(cur, data) {
+		return
+	}
+	// fileClockLag past the boundary: the kernel stamps a write from its
+	// coarse clock, which trails the one time.Now reads by up to a tick, so a
+	// write made the instant the grain turns can still be stamped with the
+	// grain before (seen in this function's test until the margin was added).
+	next := fi.ModTime().Truncate(grain).Add(grain + fileClockLag)
+	if wait := time.Until(next); wait > 0 {
+		time.Sleep(wait)
+	}
+}
+
+// fileClockLag is how far past a grain's boundary waitOutGrain writes: well
+// above a kernel tick (1 to 10 ms), which is what the coarse clock that
+// stamps files may trail by.
+const fileClockLag = 50 * time.Millisecond
 
 // RunTest applies files over the checkout, runs testCmd in it, and restores.
 //
@@ -459,17 +512,18 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 
 	// A run Score asked to stop at its first failing test (a FailFastRun's
 	// StopAt, on ctx) runs line-buffered under stdbuf, and its output is
-	// watched: the first line that matches kills its process group, as a
-	// timeout does, and the run is a failing one (stopped, below). Without
-	// stdbuf it runs to its end, unwatched: StopsAtLine has already told
-	// Score so.
+	// watched: the first line that matches kills it with every process it
+	// started, as a timeout does, and the run is a failing one (stopped,
+	// below). StopsAtLine told Score this runner can; if stdbuf has gone
+	// since, the run is not made at all, rather than made unwatched while the
+	// report says mutant runs stopped at their first failure.
 	stop := stopAtFrom(ctx)
 	if stop != nil {
-		if lb, lerr := lineBufferedArgv(cmdArgv); lerr == nil {
-			cmdArgv = lb
-		} else {
-			stop = nil
+		lb, lerr := lineBufferedArgv(cmdArgv)
+		if lerr != nil {
+			return -1, fmt.Errorf("adequacy: this run was to stop at its first failing test: %w", lerr)
 		}
+		cmdArgv = lb
 	}
 
 	ctx, cancel := w.bound(ctx)
@@ -565,8 +619,15 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 }
 
 // StopsAtLine is nil when this runner can stop a run at a line its output
-// prints (StopAtLineJail): when stdbuf is on PATH to line-buffer the run.
+// prints (StopAtLineJail): when stdbuf is on PATH to line-buffer the run, and
+// a stopped run's every process can be killed (sandbox.KillsWholeTree): with
+// only its process group killed, a test process in a group of its own, as
+// swift test's runner is, would go on running in the tree the next mutant is
+// graded in.
 func (w *WorkspaceRunner) StopsAtLine() error {
+	if !sandbox.KillsWholeTree() {
+		return errNoTreeKill
+	}
 	_, err := lineBufferedArgv([]string{"true"})
 	return err
 }

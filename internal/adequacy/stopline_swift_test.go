@@ -121,7 +121,7 @@ func TestScoreStopsARealSwiftMutantAtItsFirstFailingTest(t *testing.T) {
 		out, stop, ok := lang.FailFastFor(swift, inv.WithArgv(cmd))
 		return FailFastRun{Cmd: out, StopAt: stop}, ok
 	}
-	w := NewWorkspaceRunner(dir, 10*time.Minute)
+	w := NewWorkspaceRunner(dir, 10*time.Minute, WithSourceMtimeGrain(lang.SourceMtimeGrain(swift)))
 	rep, err := Score(context.Background(), w, nil, path, string(code),
 		[]Mutant{{ID: "sub", Search: "a + b", Replace: "a - b"}}, argv,
 		WithMutantFailFast(ff),
@@ -137,6 +137,9 @@ func TestScoreStopsARealSwiftMutantAtItsFirstFailingTest(t *testing.T) {
 	g := rep.PerMutant["sub"]
 	if len(rep.Killed) != 1 || g.KilledBy != "AdderTests.testA" {
 		t.Fatalf("killed %v by %q, want sub by AdderTests.testA (unmeasured: %v)", rep.Killed, g.KilledBy, rep.UnmeasuredReasons)
+	}
+	if g.KillConfirmation != KillConfirmedRepeated {
+		t.Errorf("KillConfirmation = %q, want %q: a stopped run writes no record, so its kill is confirmed by a repeat", g.KillConfirmation, KillConfirmedRepeated)
 	}
 	if g.Duration >= 9*time.Second {
 		t.Fatalf("the mutant's run took %s: it ran the suite's 10 s of tests instead of stopping at testA", g.Duration)

@@ -54,6 +54,10 @@ func stopAtFrom(ctx context.Context) func(string) bool {
 // NSUnbufferedIO=YES did not change it). stdbuf -oL -eL line-buffers them.
 var errNoStdbuf = errors.New("stdbuf is not on PATH, so a run's output cannot be line-buffered, and the line that says a test failed would reach corral only when the run ended")
 
+// errNoTreeKill is why a jail cannot stop a run at a line on a host where a
+// run's processes in groups of their own cannot be found (sandbox.KillsWholeTree).
+var errNoTreeKill = errors.New("this host has no /proc to find a run's processes from, so a stopped run's test processes in process groups of their own (swift test's runner is one) would go on running")
+
 // lineBufferedArgv is argv run under stdbuf -oL -eL, or an error when stdbuf
 // is not on PATH (errNoStdbuf).
 func lineBufferedArgv(argv []string) ([]string, error) {

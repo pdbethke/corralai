@@ -238,7 +238,11 @@ func TestTheRebuildRunFollowsTheBaselineStabilityRuns(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	mark := filepath.Join(t.TempDir(), "built")
-	cold := 1500 * time.Millisecond
+	// Longer than a warm run plus the Swift workspace's wait out of a
+	// file's second on its write and its restore (lang.SourceMtimeGrain, up
+	// to a second each), which the rebuild run's time includes, as a
+	// mutant's does.
+	cold := 4 * time.Second
 	cmd := []string{"sh", "-c", fmt.Sprintf(`[ -e %q ] || { touch %q; sleep %g; }; grep -q OK Sources/A/A.swift`, mark, mark, cold.Seconds())}
 	in := localAuditInput{
 		repoDir: root, codePath: "Sources/A/A.swift", testPath: "Tests/ATests/ATests.swift",

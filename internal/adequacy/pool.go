@@ -932,6 +932,15 @@ func (p *WorkspacePool) MeasureRebuild(ctx context.Context, base map[string]stri
 	return took, nil
 }
 
+// StopsAtLine is the trees' answer (WorkspaceRunner.StopsAtLine): each run
+// goes to one tree's runner with its context, StopAt included.
+func (p *WorkspacePool) StopsAtLine() error {
+	if len(p.runners) == 0 {
+		return errors.New("the workspace pool has no tree")
+	}
+	return p.runners[0].StopsAtLine()
+}
+
 // WarmDuration is WarmDurationJail.WarmDuration: the rebuild run
 // MeasureRebuild timed, zero until one passed.
 func (p *WorkspacePool) WarmDuration() time.Duration {

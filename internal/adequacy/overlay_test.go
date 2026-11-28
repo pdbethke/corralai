@@ -117,7 +117,7 @@ func inlineMutants() []Mutant {
 // lacked the block would grade a suite without the test it claims to grade.
 func TestInlineTestRidesEveryRun(t *testing.T) {
 	j := &inlineJail{}
-	ff := func(cmd []string) ([]string, bool) { return append(slices.Clone(cmd), "-x"), true }
+	ff := flagFailFast(func(cmd []string) ([]string, bool) { return append(slices.Clone(cmd), "-x"), true })
 	rep, err := Score(context.Background(), j, map[string]string{"go.mod": "module p\n"}, "p.go", inlineCode,
 		inlineMutants(), []string{"run"}, WithInlineTest(inlineBlock), WithMutantFailFast(ff))
 	if err != nil {

@@ -529,6 +529,18 @@ only the authored one.
   `^<id>(?:/|$)`. Nothing shared yet catches a one-test run that ran zero
   tests and passed, in any language; each of the four id shapes in the
   runner fixture was run to show it selects exactly one test.
+- **`swift test` has no fail-fast, its failure lines arrive late, and its test runner escapes a group kill.**
+  corral stops a Swift mutant's run itself at the first line that says a test failed (the row's
+  `FailureLine`, `adequacy.FailFastRun.StopAt`, honoured by the workspace runner only, as
+  `StopAtLineJail`). Two traps made the first version useless or unsafe. Piped, both frameworks'
+  lines reached corral only when the run ended (Swift 6.3.2 and 6.4.3; `NSUnbufferedIO=YES` changed
+  nothing on Linux), so the run goes through `stdbuf -oL -eL`, and a host without `stdbuf` uses no
+  stop line. And `swift test` starts each test runner in a process group of its own, so killing the
+  run's group left the runner going on in the tree; `sandbox.KillProcessGroup` now also stops and
+  kills every descendant it finds in `/proc` (Linux only), which a timeout uses too. A stopped run
+  writes no swift-testing record, so its kill is named from the printed line and confirmed by a
+  repeat, never by confirm-alone. `adequacy.TestScoreStopsARealSwiftMutantAtItsFirstFailingTest`
+  runs it against the real toolchain.
 - **A trailing comment measures nothing; a leading one measures a mutant.**
   On the workspace substrate every run rewrites the audited file, the baseline
   included, so SwiftPM recompiles it every time, and what a mutant pays beyond

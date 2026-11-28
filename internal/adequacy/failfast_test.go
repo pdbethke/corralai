@@ -88,7 +88,16 @@ func pyFailFast(t *testing.T) FailFastFor {
 	if !ok {
 		t.Fatal("python plugin not registered")
 	}
-	return func(cmd []string) ([]string, bool) { return lang.FailFastCmd(p, lang.Cmd(cmd)) }
+	return flagFailFast(func(cmd []string) ([]string, bool) { return lang.FailFastCmd(p, lang.Cmd(cmd)) })
+}
+
+// flagFailFast is a FailFastFor for a runner with a flag: f's command, no
+// stop line.
+func flagFailFast(f func([]string) ([]string, bool)) FailFastFor {
+	return func(cmd []string) (FailFastRun, bool) {
+		out, ok := f(cmd)
+		return FailFastRun{Cmd: out}, ok
+	}
 }
 
 var ffCmd = []string{"pytest", "t1", "t2", "t3", "t4"}

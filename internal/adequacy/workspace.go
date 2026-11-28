@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pdbethke/corralai/internal/clip"
@@ -456,12 +457,31 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 		return -1, err
 	}
 
+	// A run Score asked to stop at its first failing test (a FailFastRun's
+	// StopAt, on ctx) runs line-buffered under stdbuf, and its output is
+	// watched: the first line that matches kills its process group, as a
+	// timeout does, and the run is a failing one (stopped, below). Without
+	// stdbuf it runs to its end, unwatched: StopsAtLine has already told
+	// Score so.
+	stop := stopAtFrom(ctx)
+	if stop != nil {
+		if lb, lerr := lineBufferedArgv(cmdArgv); lerr == nil {
+			cmdArgv = lb
+		} else {
+			stop = nil
+		}
+	}
+
 	ctx, cancel := w.bound(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cmdArgv[0], cmdArgv[1:]...) // #nosec G204 -- the project's own command, supplied by its workflow
 	cmd.Dir = w.root
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	stopped := new(atomic.Bool)
+	if stop != nil {
+		cmd.Stdout, cmd.Stderr, stopped = watchRun(stdout, stderr, stop, func() { sandbox.StopRun(cmd) })
+	}
 	// perRunEnv is called FRESH for THIS call only — never once for the
 	// runner's whole lifetime — and its cleanup runs before applyRunRestore
 	// returns, regardless of how the command exited. See WithPerRunEnv's
@@ -503,7 +523,13 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	// that reached exit() itself, and false for one the cancel func killed —
 	// so a genuinely hanging command still falls through to ErrTestTimeout
 	// below, exactly as before.
-	if st := cmd.ProcessState; st != nil && st.Exited() {
+	//
+	// A run whose watch fired is a failing run even if it reached exit()
+	// itself: it printed the line that says a test failed, and may have
+	// exited, with any code, before the kill reached it. Read as its exit
+	// code, a stop line the healthy suite prints could pass Score's proof of
+	// it whenever the suite ended first, and stop every mutant's run.
+	if st := cmd.ProcessState; st != nil && st.Exited() && !stopped.Load() {
 		return st.ExitCode(), nil // a non-zero exit is a RESULT, not an error
 	}
 	if cerr := ctx.Err(); cerr != nil {
@@ -521,6 +547,13 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 		}
 		return -1, fmt.Errorf("adequacy: run cancelled before it could be graded: %w", cerr)
 	}
+	if stopped.Load() {
+		// Stopped by its own watch, at a line that says a test failed: a
+		// failing run, as the runner's own fail-fast flag would have ended
+		// it. After the context checks, so an operator's interrupt or the
+		// deadline still reads as what it is.
+		return 1, nil
+	}
 	if runErr != nil {
 		var ee *exec.ExitError
 		if errors.As(runErr, &ee) {
@@ -529,6 +562,13 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 		return -1, fmt.Errorf("adequacy: running the command: %w", runErr)
 	}
 	return 0, nil
+}
+
+// StopsAtLine is nil when this runner can stop a run at a line its output
+// prints (StopAtLineJail): when stdbuf is on PATH to line-buffer the run.
+func (w *WorkspaceRunner) StopsAtLine() error {
+	_, err := lineBufferedArgv([]string{"true"})
+	return err
 }
 
 // Enumerate applies files over the checkout, runs cmd in it capturing

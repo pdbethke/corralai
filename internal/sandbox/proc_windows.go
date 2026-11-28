@@ -110,3 +110,8 @@ func runCommand(cmd *exec.Cmd) error {
 
 	return err
 }
+
+// runDone reports whether cmd has been waited for. os.Process.Signal on
+// Windows sends only Kill, so it is not asked; Release after Wait is what
+// keeps a handle from naming another process there.
+func runDone(*exec.Cmd) bool { return false }

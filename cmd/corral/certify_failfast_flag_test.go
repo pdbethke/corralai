@@ -31,9 +31,13 @@ func TestDefaultFailFastResolvesForASupportedRunner(t *testing.T) {
 	if !ok {
 		t.Fatal("python plugin not registered")
 	}
-	var f adequacy.FailFastFor = func(cmd []string) ([]string, bool) { return lang.FailFastCmd(p, lang.Cmd(cmd)) }
-	got, ok := f([]string{"python3", "-m", "pytest", "tests/"})
-	if want := "python3 -m pytest tests/ -x"; !ok || strings.Join(got, " ") != want {
+	var f adequacy.FailFastFor = func(cmd []string) (adequacy.FailFastRun, bool) {
+		out, stop, ok := lang.FailFastFor(p, lang.Cmd(cmd))
+		return adequacy.FailFastRun{Cmd: out, StopAt: stop}, ok
+	}
+	run, ok := f([]string{"python3", "-m", "pytest", "tests/"})
+	got := run.Cmd
+	if want := "python3 -m pytest tests/ -x"; !ok || run.StopAt != nil || strings.Join(got, " ") != want {
 		t.Fatalf("resolved fail-fast = %q ok=%v, want %q", got, ok, want)
 	}
 }

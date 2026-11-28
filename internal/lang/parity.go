@@ -109,7 +109,10 @@ var Capabilities = []Capability{
 	rowCapability("single", "Run one test alone (critic claims checked)", func(r Runner) bool { return r.SingleCmd != nil }),
 	rowCapability("first-failure", "Name the killing test", func(r Runner) bool { return r.FirstFailure != nil }),
 	rowCapability("confirm-alone", "Confirm a kill by running the killing test alone", func(r Runner) bool { return r.KillerCmd != nil }),
-	rowCapability("fail-fast", "Stop at the first failure", func(r Runner) bool { return len(r.FailFast) > 0 }),
+	// A runner stops at its first failure by its own flag (FailFast), or
+	// by corral stopping the run at the first line that says a test failed
+	// (FailureLine), where the runner has no flag.
+	rowCapability("fail-fast", "Stop at the first failure", func(r Runner) bool { return len(r.FailFast) > 0 || r.FailureLine != nil }),
 	// A runner row whose ReportArgs corral adds to every graded run, so the
 	// project's own report-selection setting cannot hide the lines its
 	// failure readers read (pytest's -rfE over a project's -r). Only that
@@ -212,8 +215,6 @@ var ParityExemptions = []Exemption{
 	{"php", "run-cache", "nothing worth sharing was found. measured 2026-11-18 on one 32-core machine, outside the sandbox, as the median of 3 to 5 runs: on ramsey/uuid at 7a16331 the PHPUnit run (2,299 tests) took 10.6 s without OPcache and 10.2 s with a warm OPcache file cache after one source file changed, a difference inside the spread of single runs (9.9 s to 11.0 s)"},
 
 	{"go", "failure-hook", "not built, by decision: corral reads go test's printed `--- FAIL:` lines. The hook exists to read a test's failure where a project setting hides the printed lines, and no project file changes what go test prints, so a project cannot hide them. go test's own record of each test, `go test -json`, has no file form (no flag writes it to a file; `go help test` and `go help testflag` on go 1.26.11) and replaces the printed output on stdout, and corral keeps only the last 64 KiB of a graded run's output, or the first 16 KiB, as it is captured in the sandbox, before any reader sees it: on go 1.26.11 a package of 600 tests that each log one line, one failing, printed 109 bytes plainly and 433,573 bytes under -json, with the failure's event 419,342 bytes from the end. Reading the stream would therefore need a JSON decoder inside the sandbox between go and the capture; an awk one was prototyped on go 1.26.7 and decoded exactly only under gawk or mawk with LC_ALL=C (busybox awk dropped NUL bytes), and the plain text it printed back was not byte-identical to go test's own (a test's direct writes and its t.Log lines are one stream in -json, and invalid UTF-8 is already replaced there), which the operator, the test writer and the ledger would read in its place"},
-
-	{"swift", "fail-fast", "`swift test` has no option to stop at the first failure: the --help of Swift 6.3.2 lists none"},
 
 	{"swift", "readable-failures", "not built: the --help of Swift 6.3.2 names no project file that sets `swift test`'s options, so no project setting is known to hide the lines corral reads; this was read from the help text, not tested against a project that tried"},
 

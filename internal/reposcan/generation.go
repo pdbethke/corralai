@@ -748,7 +748,16 @@ package reposcan
 // because the open branches for #579 to #585 and the jest run cache take
 // "56" to "63", and any of them may reach main first. Behaviour bump; the
 // shape is unchanged.
-const VerdictGeneration = "64"
+// "65" (2026-11-28): a Swift mutant's run stops at its first failing test
+// (the Swift row's FailureLine, watched by the workspace runner under
+// stdbuf, proven on the unmutated suite first), so its killing test is
+// named from the printed line rather than swift-testing's record, which a
+// stopped run does not write, and the kill is confirmed by repeating the run
+// rather than by its killing test alone. And a run killed for a timeout, or
+// stopped, now has its descendants killed too, not only its process group:
+// swift test's test runner is in a group of its own and was left running in
+// the tree. Behaviour bump; the shape is unchanged.
+const VerdictGeneration = "65"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

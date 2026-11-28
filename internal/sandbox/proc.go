@@ -39,3 +39,18 @@ func GuardProcess(cmd *exec.Cmd) {
 	cmd.Cancel = func() error { return killProcGroup(cmd) }
 	cmd.WaitDelay = ProcessWaitDelay
 }
+
+// StopRun kills a command GuardProcess guarded and that has started, with
+// every process it started (killProcGroup: its process group and its
+// descendants; the job object on Windows), as a cancelled context does, for
+// a caller that stops a run for a reason of its own (adequacy stops a
+// mutant's run at its first failing test). Unlike a cancellation it does
+// nothing once the command has been waited for (runDone): a caller reading
+// the run's output can still be reading it after cmd.Wait has reaped the
+// command, and the command's pid may by then belong to another process.
+func StopRun(cmd *exec.Cmd) {
+	if cmd.Process == nil || runDone(cmd) {
+		return
+	}
+	_ = killProcGroup(cmd)
+}

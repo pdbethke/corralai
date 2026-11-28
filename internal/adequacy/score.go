@@ -213,14 +213,16 @@ func WithKillConfirmer(f KillerCmdFor) ScoreOption {
 	return func(c *scoreConfig) { c.killConfirmer = f }
 }
 
-// FailFastFor returns one MUTANT run's command with the runner's
-// stop-at-first-failure flag placed where the runner reads it, or ok=false
-// for a runner that has none; a command that already carries the flag comes
-// back unchanged with ok true. It is the runner's row (lang.FailFastCmd),
-// passed in rather than looked up here so adequacy stays language-agnostic:
-// where the flag goes is the runner's business too (before cargo's `--`, not
-// after it).
-type FailFastFor func(cmd []string) (out []string, ok bool)
+// FailFastFor returns how one MUTANT run of cmd stops at its first failing
+// test (FailFastRun): the command with the runner's stop-at-first-failure
+// flag placed where the runner reads it, or, for a runner with no flag, the
+// command and the line its output prints as a test fails; ok=false for a
+// runner with neither. A command that already carries the flag comes back
+// unchanged with ok true. It is the runner's row (lang.FailFastFor), passed
+// in rather than looked up here so adequacy stays language-agnostic: where
+// the flag goes is the runner's business too (before cargo's `--`, not after
+// it).
+type FailFastFor func(cmd []string) (run FailFastRun, ok bool)
 
 // MutantCommand is what CommandFor decides for one mutant.
 type MutantCommand struct {
@@ -1180,27 +1182,48 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 	// dropped for this file and the reason is disclosed. Never attempted with
 	// no mutants to score (there is nothing to save) and never applied to the
 	// baseline or the canary above, which must run everything.
-	failFast := func(cmd []string) []string { return cmd }
+	//
+	// A runner with no flag stops instead at the first line its output
+	// prints as a test fails (FailFastRun.StopAt), which the jail watches
+	// for: only a jail that says it can (StopAtLineJail), and proven the same
+	// way, since a line a healthy run prints would stop every mutant's run
+	// and read as a kill just as a rejected flag would.
+	failFast := func(cmd []string) FailFastRun { return FailFastRun{Cmd: cmd} }
 	if cfg.failFast != nil && len(mutants) > 0 {
-		if probeCmd, ok := cfg.failFast(testCmd); ok {
-			if slices.Equal(probeCmd, testCmd) {
+		if probe, ok := cfg.failFast(testCmd); ok {
+			what := strings.Join(probe.Cmd, " ")
+			var stopErr error
+			if probe.StopAt != nil {
+				what = "stopping the run at the first line that says a test failed"
+				if sj, can := j.(StopAtLineJail); !can {
+					stopErr = errors.New("this substrate cannot stop a run at a line of its output")
+				} else {
+					stopErr = sj.StopsAtLine()
+				}
+			}
+			switch {
+			case stopErr != nil:
+				rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: %v", what, stopErr)
+			case probe.StopAt == nil && slices.Equal(probe.Cmd, testCmd):
 				rep.FailFastNote = "the test command already stops at the first failure"
-			} else {
-				pctx, pcancel := context.WithTimeout(ctx, perMutant)
-				ffPass, ffErr := runCmd(pctx, compliantCode, probeCmd)
+			default:
+				pctx, pcancel := context.WithTimeout(withStopAt(ctx, probe.StopAt), perMutant)
+				ffPass, ffErr := runCmd(pctx, compliantCode, probe.Cmd)
 				pcancel()
 				switch {
 				case ffErr != nil:
-					rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: the probe run failed: %v", strings.Join(probeCmd, " "), ffErr)
+					rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: the probe run failed: %v", what, ffErr)
+				case !ffPass && probe.StopAt != nil:
+					rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: the healthy suite does not pass with it, so a line it prints is taken for a failure", what)
 				case !ffPass:
-					rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: the healthy suite does not pass with it, so the runner does not accept it", strings.Join(probeCmd, " "))
+					rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: the healthy suite does not pass with it, so the runner does not accept it", what)
 				default:
 					rep.FailFast = true
-					failFast = func(cmd []string) []string {
+					failFast = func(cmd []string) FailFastRun {
 						if out, ok := cfg.failFast(cmd); ok {
 							return out
 						}
-						return cmd
+						return FailFastRun{Cmd: cmd}
 					}
 				}
 			}
@@ -1239,9 +1262,12 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		// stays set. cmd (the raw command, the key capFor reads) and
 		// gradeCmd (what actually ran) ride along so that pass rebuilds
 		// nothing.
-		candidate        bool
-		cmd              []string
-		gradeCmd         []string
+		candidate bool
+		cmd       []string
+		gradeCmd  []string
+		// gradeStop is the line gradeCmd's run was stopped at
+		// (FailFastRun.StopAt), nil for none; its confirmation repeats it.
+		gradeStop        func(string) bool
 		err              error
 		invalid          bool
 		invalidReason    string
@@ -1366,7 +1392,8 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		for key, cmd := range distinct {
 			pctx, pcancel := context.WithTimeout(ctx, perMutant)
 			pstart := time.Now()
-			passed, out, perr := runCmdVerbose(pctx, compliantCode, failFast(cmd))
+			ff := failFast(cmd)
+			passed, out, perr := runCmdVerbose(withStopAt(pctx, ff.StopAt), compliantCode, ff.Cmd)
 			pcancel()
 			// The proof doubles as this command's baseline: how long its
 			// compliant run takes is what its mutants' cap is derived from.
@@ -1544,8 +1571,9 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		mutantCap := capFor(cmd)
 		// FAIL-FAST APPLIES HERE AND ONLY HERE: one mutant's own suite run.
 		// A no-op unless the probe above proved the runner takes the flag.
-		gradeCmd := failFast(cmd)
-		mctx, cancel := context.WithTimeout(ctx, mutantCap)
+		gradeRun := failFast(cmd)
+		gradeCmd, gradeStop := gradeRun.Cmd, gradeRun.StopAt
+		mctx, cancel := context.WithTimeout(withStopAt(ctx, gradeStop), mutantCap)
 		// THE measurement: the single suite run that decides this mutant's
 		// verdict. Recorded even when that run errors or times out, so a
 		// mutant that ate its whole budget says so.
@@ -1608,7 +1636,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 				//
 				// AND PAYING THE MUTANT'S REBUILD (rebuildReprobe above).
 				reCode, reWhat := reprobeCode, reprobeWhat
-				bctx, bcancel := context.WithTimeout(ctx, mutantCap)
+				bctx, bcancel := context.WithTimeout(withStopAt(ctx, gradeStop), mutantCap)
 				bpassed, berr := runCmd(bctx, reCode, gradeCmd)
 				bcancel()
 				if berr == nil {
@@ -1646,7 +1674,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		if !passed {
 			grading.KilledBy = killedBy
 		}
-		outcomes[i] = outcome{killed: !passed, candidate: !passed, cmd: cmd, gradeCmd: gradeCmd, grading: grading}
+		outcomes[i] = outcome{killed: !passed, candidate: !passed, cmd: cmd, gradeCmd: gradeCmd, gradeStop: gradeStop, grading: grading}
 	}
 
 	// confirmRun is one confirmation run under the mutant's own budget. A
@@ -1654,8 +1682,8 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 	// reads as "did not pass" — never as a kill. Any other jail error, and
 	// the file's own cancellation, is returned: like the timeout branch
 	// above, a run that could not be RUN is not evidence either way.
-	confirmRun := func(code string, cmd []string, budget time.Duration) (passed, timedOut bool, err error) {
-		rctx, cancel := context.WithTimeout(ctx, budget)
+	confirmRun := func(code string, cmd []string, stop func(string) bool, budget time.Duration) (passed, timedOut bool, err error) {
+		rctx, cancel := context.WithTimeout(withStopAt(ctx, stop), budget)
 		defer cancel()
 		p, rerr := runCmd(rctx, code, cmd)
 		switch {
@@ -1690,7 +1718,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		// pass on the compliant code confirms; everything else falls to B.
 		if nameKiller && g.KilledBy != "" && cfg.killConfirmer != nil {
 			if k, ok := cfg.killConfirmer(o.gradeCmd, g.KilledBy); ok {
-				mp, mto, err := confirmRun(mutantCode, k, budget)
+				mp, mto, err := confirmRun(mutantCode, k, nil, budget)
 				if err != nil {
 					return err
 				}
@@ -1705,7 +1733,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 						g.KillConfirmation = KillConfirmedAlone
 						return nil
 					}
-					cp, cto, err := confirmRun(compliantCode, k, budget)
+					cp, cto, err := confirmRun(compliantCode, k, nil, budget)
 					if err != nil {
 						return err
 					}
@@ -1724,7 +1752,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		// (rebuildReprobe), as the first timeout's re-probe is; the cheap
 		// unmutated run would pass and call a failure repeated that never
 		// was (TestARepeatThatTimesOutIsJudgedOnTheRebuildProbe).
-		mp, mto, err := confirmRun(mutantCode, o.gradeCmd, budget)
+		mp, mto, err := confirmRun(mutantCode, o.gradeCmd, o.gradeStop, budget)
 		if err != nil {
 			return err
 		}
@@ -1738,7 +1766,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		if mto {
 			againCode = reprobeCode
 		}
-		cp, cto, err := confirmRun(againCode, o.gradeCmd, budget)
+		cp, cto, err := confirmRun(againCode, o.gradeCmd, o.gradeStop, budget)
 		if err != nil {
 			return err
 		}

@@ -119,19 +119,8 @@ func FailFastCmd(p Plugin, inv Invocation) ([]string, bool) {
 // language's Default row, answered for a command no row recognises, never
 // adds one, and neither does a --runner the command words do not name.
 func FailFastArgsFor(p Plugin, inv Invocation) ([]string, bool) {
-	words := inv.detectWords()
-	if cmdIsShellWrapped(inv.Argv) || cmdIsShellWrapped(words) || (inv.Script != nil && !inv.Narrow) {
-		return nil, false
-	}
-	r, ok := namedRunner(p, words)
-	if !ok || len(r.FailFast) == 0 || (inv.Runner != "" && r.ID != inv.Runner) {
-		return nil, false
-	}
-	// A shell behind a prefix (`env A=1 sh -c pytest`) is a wrapper too, by
-	// the rule ReportCmd uses: the flag would be the script's $1. A row
-	// detected without a word places its runner through At (go test's is
-	// `test`, goTestAt), and the words before it are checked.
-	if shellWrappedBefore(words, runnerWordIndex(words, r)) {
+	r, ok := failFastRow(p, inv)
+	if !ok || len(r.FailFast) == 0 {
 		return nil, false
 	}
 	if inv.Script != nil && inv.Pass != "" && !slices.Contains(inv.Argv, inv.Pass) {
@@ -140,4 +129,45 @@ func FailFastArgsFor(p Plugin, inv Invocation) ([]string, bool) {
 		return append([]string{inv.Pass}, r.FailFast...), true
 	}
 	return slices.Clone(r.FailFast), true
+}
+
+// failFastRow is the row whose fail-fast inv's command may use, by the rules
+// FailFastArgsFor gives: the command, or the one-command package script it
+// runs, NAMES the row, nothing wraps it in a shell, and a --runner names the
+// same row. One rule for the flag and for the stop line (FailFastFor), so
+// the two cannot disagree about which commands a row's fail-fast reaches.
+func failFastRow(p Plugin, inv Invocation) (Runner, bool) {
+	words := inv.detectWords()
+	if cmdIsShellWrapped(inv.Argv) || cmdIsShellWrapped(words) || (inv.Script != nil && !inv.Narrow) {
+		return Runner{}, false
+	}
+	r, ok := namedRunner(p, words)
+	if !ok || (inv.Runner != "" && r.ID != inv.Runner) {
+		return Runner{}, false
+	}
+	// A shell behind a prefix (`env A=1 sh -c pytest`) is a wrapper too, by
+	// the rule ReportCmd uses: the flag would be the script's $1. A row
+	// detected without a word places its runner through At (go test's is
+	// `test`, goTestAt), and the words before it are checked.
+	if shellWrappedBefore(words, runnerWordIndex(words, r)) {
+		return Runner{}, false
+	}
+	return r, true
+}
+
+// FailFastFor is how a MUTANT's run of inv's command stops at its first
+// failing test, or ok=false: the command with the runner's flag
+// (FailFastCmd), stop nil; or, for a row with no flag and a FailureLine, the
+// command unchanged and stop that line, for the jail to stop the run at
+// (adequacy.FailFastRun). The one door both kinds go through, under
+// failFastRow's rules, and for mutant runs only, as FailFastArgsFor says.
+func FailFastFor(p Plugin, inv Invocation) (cmd []string, stop func(line string) bool, ok bool) {
+	if out, ok := FailFastCmd(p, inv); ok {
+		return out, nil, true
+	}
+	r, ok := failFastRow(p, inv)
+	if !ok || len(r.FailFast) > 0 || r.FailureLine == nil {
+		return nil, nil, false
+	}
+	return slices.Clone(inv.Argv), r.FailureLine, true
 }

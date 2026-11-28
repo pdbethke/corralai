@@ -2828,7 +2828,7 @@ func (h *workspacePool) close() {
 // the audited file codePath; asked only then, since Rust's asks cargo),
 // and the language's build directories (lang.BuildDirer).
 func workspaceRunnerOpts(plug lang.Plugin, trees int, repoDir, codePath string) []adequacy.WorkspaceOption {
-	opts := []adequacy.WorkspaceOption{adequacy.WithPerRunEnv(plug.WorkspaceRunEnv)}
+	opts := []adequacy.WorkspaceOption{adequacy.WithPerRunEnv(plug.WorkspaceRunEnv), adequacy.WithSourceMtimeGrain(lang.SourceMtimeGrain(plug))}
 	// WithTreeEnv is per-TREE and therefore only meaningful once there is
 	// more than one: it gives a copy its own import path (Python) and its
 	// own SHARE of the box (Go). The share is DIVIDED — N trees each
@@ -2957,7 +2957,10 @@ func buildJailWiring(ctx context.Context, in jailWiringInput) (w jailWiring, err
 	var failFast adequacy.FailFastFor
 	if !in.noFailFast {
 		if plug, ok := lang.ByName(in.langName); ok {
-			failFast = func(cmd []string) ([]string, bool) { return lang.FailFastCmd(plug, in.inv.WithArgv(cmd)) }
+			failFast = func(cmd []string) (adequacy.FailFastRun, bool) {
+				out, stop, ok := lang.FailFastFor(plug, in.inv.WithArgv(cmd))
+				return adequacy.FailFastRun{Cmd: out, StopAt: stop}, ok
+			}
 		}
 	}
 

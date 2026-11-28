@@ -217,6 +217,18 @@ var swiftTestingFailed = regexp.MustCompile(`^✘ Test (".*"|\S+\))(?: with \d+ 
 // `Test Case 'AdderTests.testFails' failed`).
 var xctestFailed = regexp.MustCompile(`^Test Case '([^']+)' failed \(`)
 
+// swiftFailureLine is the row's FailureLine: a line swiftPrintedFailures
+// reads as a test that failed, so the line that stops a mutant's run is the
+// one that names its killer. Each is printed when the test ends, once it
+// has failed (swift-testing's per-issue "recorded an issue" line, printed
+// while the test may still be running, is not one); both reach a pipe only
+// when the run ends unless its output is line-buffered (adequacy's
+// stdbuf, measured on Swift 6.3.2 and 6.4.3).
+func swiftFailureLine(line string) bool {
+	line = strings.TrimRight(line, "\r")
+	return swiftTestingFailed.MatchString(line) || xctestFailed.MatchString(line)
+}
+
 // swiftPrintedFailures names the failing tests in a `swift test` run's
 // printed lines, in the order printed and each once, as each framework
 // names them: a swift-testing test by its function or display name, an

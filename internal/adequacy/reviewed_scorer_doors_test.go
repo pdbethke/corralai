@@ -157,7 +157,7 @@ func TestPerCommandCapAppliesUnderFailFast(t *testing.T) {
 			WithCommandFor(func(Mutant) MutantCommand { return MutantCommand{Cmd: narrow, Tests: 1, Rule: "lines"} }),
 		}
 		if withFailFast {
-			opts = append(opts, WithMutantFailFast(func(cmd []string) ([]string, bool) { return append(slices.Clone(cmd), "-x"), true }))
+			opts = append(opts, WithMutantFailFast(flagFailFast(func(cmd []string) ([]string, bool) { return append(slices.Clone(cmd), "-x"), true })))
 		}
 		rep, err := Score(context.Background(), j, map[string]string{}, "a.py", "x = 0\n",
 			[]Mutant{{ID: "m1", Search: "x = 0", Replace: "x = 1"}}, doorsShared, opts...)

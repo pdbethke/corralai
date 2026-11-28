@@ -57,11 +57,11 @@ swift_pin() {
 	swift_arch=$(uname -m)
 	case "$swift_release" in
 	"ubuntu 24.04")
-		SWIFT_VERSION=6.3.2
+		SWIFT_VERSION=6.3.3
 		swift_deps="binutils git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 libgcc-13-dev libncurses-dev libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev pkg-config tzdata zip unzip zlib1g-dev"
 		;;
 	"ubuntu 26.04")
-		SWIFT_VERSION=6.4.2
+		SWIFT_VERSION=6.4.3
 		swift_deps="binutils binutils-gold git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 libgcc-15-dev libpython3-dev libsqlite3-0 libstdc++-15-dev libxml2-dev libncurses-dev libz3-dev pkg-config tzdata unzip zip zlib1g-dev"
 		;;
 	*)
@@ -227,9 +227,13 @@ echo "== Swift (internal/lang swift plugin; real-toolchain tests) =="
 # index (https://www.swift.org/api/v1/install/releases.json, read 2026-11-20)
 # lists Ubuntu 26.04 from 6.4.0 on and no 6.3.x for it, and
 # download.swift.org answered the 6.3.2 Ubuntu 26.04 tarball's URL with a
-# redirect to its 404 page. Ubuntu 24.04 keeps 6.3.2, the version this
-# branch's Swift work was measured on; Ubuntu 26.04 (GitHub's ubuntu-latest
-# from November 2026) gets 6.4.2. On any other release or architecture this
+# redirect to its 404 page. Ubuntu 24.04 gets the newest 6.3 point release
+# and Ubuntu 26.04 (GitHub's ubuntu-latest from November 2026) the newest 6.4:
+# 6.3.3 and 6.4.3 since 2026-11-28, which replaced 6.3.2 (the version the
+# Swift work was first measured on) and 6.4.2 after the Swift runner captures
+# were taken again on each and printed the same as the committed ones, but
+# for timings, dates, build progress and a crash backtrace's addresses, and
+# the Swift tests passed on both. On any other release or architecture this
 # says so and installs nothing rather than guess a neighbouring build.
 #
 # THE RUNNER'S OWN SWIFT MUST NOT STAND IN. GitHub's ubuntu-26.04 image ships a
@@ -273,15 +277,18 @@ echo "== Swift (internal/lang swift plugin; real-toolchain tests) =="
 # in would not carry that fingerprint. The pin itself is the "Swift 6.x
 # Release Signing Key" fingerprint as swift.org's install page lists it,
 # copied by hand on 2026-11-19 and matched against the key that signed both
-# 6.3.2 Ubuntu 24.04 tarballs (x86_64 and aarch64) and, on 2026-11-20, the
-# 6.4.2 Ubuntu 26.04 x86_64 tarball. It is trusted on swift.org's word at
+# 6.3.2 Ubuntu 24.04 tarballs (x86_64 and aarch64), on 2026-11-20 the
+# 6.4.2 Ubuntu 26.04 x86_64 tarball, and on 2026-11-28 the 6.3.3 Ubuntu
+# 24.04 and 6.4.3 Ubuntu 26.04 x86_64 tarballs (GOODSIG, and VALIDSIG with
+# this primary key). It is trusted on swift.org's word at
 # that date, not cross-checked against a second source. Revocation is seen
 # only if swift.org's key file carries the revocation; no keyserver is
 # asked, because a keyserver outage would otherwise skip the language.
 #
 # Each tarball is about 1.1 GB (download.swift.org's Content-Length: 6.3.2
 # Ubuntu 24.04 x86_64 1.07 GB on 2026-11-19, 6.4.2 Ubuntu 26.04 x86_64
-# 1,121,753,798 bytes on 2026-11-20).
+# 1,121,753,798 bytes on 2026-11-20, 6.3.3 Ubuntu 24.04 x86_64 1,069,589,818
+# and 6.4.3 Ubuntu 26.04 x86_64 1,122,979,117 on 2026-11-28).
 #
 # WHAT IS CACHED, AND WHAT IS STILL VERIFIED: the tarball alone. When
 # CORRALAI_CI_SWIFT_CACHE names a directory (the workflows set it to the path

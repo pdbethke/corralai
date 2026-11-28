@@ -209,3 +209,13 @@ go-fail.txt (added 2026-11-25, go1.26.11 linux/amd64, GOTOOLCHAIN=local):
 unset, go's elapsed times replaced by 0.00s and 0.000s (gofails); captured
 with the script's own fails and gofails functions run alone on that one
 line, not by a full run of the script.
+
+Swift 6.3.3 and 6.4.3 (2026-11-28, when CI's pins moved to them): the
+--swift-only and --swift-hook-only runs of scripts/capture-runner-fixtures.sh
+were made again, through swift:6.3.3-noble and (hook only) swift:6.4.3-resolute
+containers run as the invoking user, in scratch copies of the repository, and
+not committed: every check the script makes passed on both, and each capture
+matched the committed 6.3.2 or 6.4.2 one but for dates, timings, the
+testing library's version line, build-progress lines and the addresses in
+swift-hook-crash's backtrace. The committed captures stay the 6.3.2 and
+6.4.2 ones.

@@ -91,7 +91,10 @@ func TestRunDisclosuresSayWhenTheSwiftHookWraps(t *testing.T) {
 }
 
 // swiftHookToolchains are the releases the hook's captures were made on, one
-// set each (capture-runner-fixtures.sh capture_swift_hook): the two CI pins.
+// set each (capture-runner-fixtures.sh capture_swift_hook): the two CI pins
+// until 2026-11-28. The 6.3.3 and 6.4.3 pinned since printed the same, but
+// for timings, dates, build progress and a crash backtrace's addresses
+// (captured that day, not committed).
 var swiftHookToolchains = []string{"6.3.2", "6.4.2"}
 
 // sameSet reports whether a and b hold the same strings, each once.

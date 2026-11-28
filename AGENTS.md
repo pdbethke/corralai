@@ -570,7 +570,7 @@ only the authored one.
   script through `scripts/swiftcoverageexport` (`lang.SwiftCoverageExportCmd`),
   not a copy of it.
   swift.org publishes no 6.3.x for Ubuntu 26.04, so the provisioning script
-  pins 6.3.2 on 24.04 and 6.4.2 on 26.04, puts links to the pinned toolchain's
+  pins 6.3.3 on 24.04 and 6.4.3 on 26.04 (6.3.2 and 6.4.2 until 2026-11-28, the releases the committed runner captures were made on; the new pins printed the same, but for timings, build progress and backtrace addresses), puts links to the pinned toolchain's
   `swift` and `swiftc` first on PATH, and `deploy.yml` and `self-audit.yml`
   fail the job when `swift` is anything else (one script,
   `scripts/ci-check-pinned-swift.sh`). Both workflows cache the Swift tarball

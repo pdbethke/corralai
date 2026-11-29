@@ -355,6 +355,18 @@ type WeakFile struct {
 // `Max > 0` were three chances to read an unmeasured zero as a range.
 func (w WeakFile) MeasuredSpread() bool { return w.TestsPerMutant != nil }
 
+// ProvenCountShown reports whether this file's proven-missed count is a
+// measurement the report prints: the file has survivors, its writer
+// authored a test that genuinely graded, and its pool scored, which a
+// timed-out file's did only when the deadline came after the pool's score
+// (its fan-out keeps the proofs its graded seats earned). The per-file line
+// prints the count exactly when this holds, and RepoReport.ProvenMissed sums
+// exactly these files, so the total never claims a gap the listing does not
+// show. One predicate for both, because the two drifted once.
+func (w WeakFile) ProvenCountShown() bool {
+	return w.Survivors > 0 && !w.TestWriterFailed && !w.PoolTestUnsound && (!w.TimedOut || w.PoolScored)
+}
+
 // RepoReport is the repo-level result. It is mostly ACCOUNTING, because that
 // is what makes the headline number honest: a reader can see exactly what the
 // score covers and what it does not.
@@ -407,13 +419,15 @@ type RepoReport struct {
 	// execution actually proved catchable. Corral's strongest claim, rolled
 	// up.
 	//
-	// TimedOut files are deliberately EXCLUDED from this sum: a banked
-	// timeout verdict can carry a real ProvenMissed from a pool-adequacy
-	// step that finished before the deadline hit, but printRepoReport
-	// suppresses the per-file "N proven missed" text for a timed-out file
-	// (its marker is [TIMED OUT], not a proven-missed count) — summing it in
-	// here anyway would make the repo-level total refer to a number the
-	// per-file listing never shows, an unlocatable claim. Like the per-file
+	// It sums exactly the files whose line prints its count
+	// (WeakFile.ProvenCountShown), so every gap the total claims can be
+	// found in the listing. A timed-out file whose pool scored before the
+	// deadline is in it: its fan-out keeps the proofs its graded seats
+	// earned, and its line prints them. One whose pool never scored is not:
+	// nothing computed its count. (Until 2026-11-29 every timed-out file was
+	// left out, a rule written when no timed-out line printed a count; after
+	// the line began printing a scored one's, the Lariat Swift run's total
+	// said 12 over lines that showed 19, each with its test.) Like the per-file
 	// field, 0 here is ambiguous on its own (see WeakFile.ProvenMissed's
 	// three cases, plus PoolTestUnsound) and a caller must not print it
 	// without the TestWriterFailed/PoolTestUnsound/TimedOut caveats
@@ -561,12 +575,6 @@ func Aggregate(owner, repo, commit string, totalFiles, candidates int, results [
 		if r.Verdict.PoolTestUnsound {
 			rep.PoolTestUnsound++
 		}
-		// See RepoReport.ProvenMissed's doc: a timed-out file's proven-missed
-		// count (if any) is never shown per-file, so it must not be summed
-		// into a repo-level total the printed listing can't back up.
-		if !r.Verdict.TimedOut {
-			rep.ProvenMissed += r.Verdict.ProvenMissed
-		}
 		if r.Verdict.TestSelection.Method != "" {
 			rep.SelectedFiles++
 		} else {
@@ -678,6 +686,11 @@ func Aggregate(owner, repo, commit string, totalFiles, candidates int, results [
 			// see WeakFile.GoalReused.
 			GoalReused: r.Job.GoalReused,
 		})
+		// See RepoReport.ProvenMissed's doc: the total sums exactly the
+		// counts the per-file lines print.
+		if wf := rep.Weakest[len(rep.Weakest)-1]; wf.ProvenCountShown() {
+			rep.ProvenMissed += wf.ProvenMissed
+		}
 	}
 
 	// The denominator is GradedFiles, not Audited: see the uncovered note

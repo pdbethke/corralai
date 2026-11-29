@@ -1219,6 +1219,11 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 					rep.FailFastNote = fmt.Sprintf("fail-fast (%s) not used: the healthy suite does not pass with it, so the runner does not accept it", what)
 				default:
 					rep.FailFast = true
+					// Said as well as its absence (below): a run's output
+					// that names only fail-fast's absence leaves every
+					// other pass to be read from silence, and its timings
+					// cannot be read as with fail-fast or without.
+					log.Printf("adequacy: fail-fast (%s) used: each mutant's run stops at its first failing test", what)
 					failFast = func(cmd []string) FailFastRun {
 						if out, ok := cfg.failFast(cmd); ok {
 							return out
@@ -1230,7 +1235,7 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		} else {
 			rep.FailFastNote = "this runner has no stop-at-first-failure flag corral is sure of"
 		}
-		// SAY IT. FailFastNote had no reader anywhere — the probe spent one
+		// SAY IT (and the case where it was used, above). FailFastNote had no reader anywhere — the probe spent one
 		// extra suite run per file and its answer reached nobody, which is
 		// this repository's own named recurring defect: a real measurement
 		// computed and then dropped on the floor.

@@ -287,7 +287,7 @@ func (goPlugin) CoverageCmd(testCmd []string) (cmd []string, ok bool) {
 	// code and skips the reduction, leaving stdout non-profile, which
 	// ParseCoverage already turns into an error rather than an empty map. The
 	// fail-closed direction is preserved; only the red-suite case changes.
-	script := `f=$(mktemp) && trap 'rm -f "$f"' EXIT && ` +
+	script := `f=$(` + shMktempFile + `) && trap 'rm -f "$f"' EXIT && ` +
 		strings.Join(quoted, " ") + ` -coverpkg=./... -coverprofile="$f"` +
 		`; rc=$?; ` + suiteExitTrailer + `; case $rc in 0|1) ;; *) exit "$rc" ;; esac; ` +
 		goCoverageReduceScript

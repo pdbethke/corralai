@@ -102,7 +102,7 @@ func (rustPlugin) CoverageCmd(testCmd []string) (cmd []string, ok bool) {
 
 	listArgs := append(slices.Clone(head), "--no-run", "--message-format=json")
 
-	script := `d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT || exit 1` + "\n" +
+	script := `d=$(` + shMktempDir + `) && trap 'rm -rf "$d"' EXIT || exit 1` + "\n" +
 		`unavailable() { printf '%s %s\n' ` + shellQuote(rustCoverageUnavailable) + ` "$1"; exit 0; }` + "\n" +
 		rustcSetup +
 		`host=$(` + rustc + ` -vV 2>/dev/null | sed -n 's/^host: //p')` + "\n" +

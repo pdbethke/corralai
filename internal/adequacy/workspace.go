@@ -517,9 +517,19 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	// below). StopsAtLine told Score this runner can; if stdbuf has gone
 	// since, the run is not made at all, rather than made unwatched while the
 	// report says mutant runs stopped at their first failure.
+	// The run's own temporary directory (lang.RunTmpDirVar, set below),
+	// removed when the run has ended, when every process it started has been
+	// killed or has exited.
+	runTmp, terr := os.MkdirTemp("", "corral-run-")
+	if terr != nil {
+		return -1, fmt.Errorf("adequacy: making this run's temporary directory: %w", terr)
+	}
+	defer func() { _ = os.RemoveAll(runTmp) }()
+
 	stop := stopAtFrom(ctx)
 	if stop != nil {
-		lb, lerr := lineBufferedArgv(cmdArgv)
+		tmpdir, hasTmpdir := os.LookupEnv("TMPDIR")
+		lb, lerr := lineBufferedArgv(cmdArgv, tmpdir, hasTmpdir)
 		if lerr != nil {
 			return -1, fmt.Errorf("adequacy: this run was to stop at its first failing test: %w", lerr)
 		}
@@ -546,6 +556,17 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	// holds — see sandbox.ScrubbedEnviron. Set unconditionally: a nil
 	// cmd.Env inherits the process environment whole, keys included.
 	cmd.Env = sandbox.ScrubbedEnviron()
+	// corral's own wrappers (the record hook, the coverage scripts, stdbuf)
+	// make their temporary files in runTmp, made for this run and removed
+	// here, not in the host's temporary directory: their EXIT traps do not
+	// run when a run is killed, and a timed-out or stopped run left one
+	// directory behind each time (lang.RunTmpDirVar). Appended last, so an
+	// operator's own value of the variable is never the one used: os/exec
+	// keeps the last value of a repeated key.
+	cmd.Env = append(cmd.Env, lang.RunTmpDirVar+"="+runTmp)
+	if stop != nil {
+		cmd.Env = append(cmd.Env, "TMPDIR="+runTmp) // stdbuf's alone: lineBufferedArgv puts the command's back
+	}
 	if w.perRunEnv != nil {
 		extra, envCleanup := w.perRunEnv()
 		defer envCleanup()
@@ -628,7 +649,7 @@ func (w *WorkspaceRunner) StopsAtLine() error {
 	if !sandbox.KillsWholeTree() {
 		return errNoTreeKill
 	}
-	_, err := lineBufferedArgv([]string{"true"})
+	_, err := lineBufferedArgv([]string{"true"}, "", false)
 	return err
 }
 

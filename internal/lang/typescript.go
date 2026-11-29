@@ -121,7 +121,7 @@ func (tsPlugin) CompileCheck(codePath, testPath string) [][]string {
 	for _, f := range files {
 		quoted = append(quoted, `\"$PWD/`+f+`\"`)
 	}
-	script := `d=$(mktemp -d) || exit 2; ` +
+	script := `d=$(` + shMktempDir + `) || exit 2; ` +
 		`extra=""; if [ -f corral-env.d.ts ]; then extra=",\"$PWD/corral-env.d.ts\""; fi; ` +
 		`printf '%s' "{\"compilerOptions\":{\"noEmit\":true,\"skipLibCheck\":true,\"target\":\"es2022\",\"module\":\"nodenext\",\"moduleResolution\":\"nodenext\",\"strict\":true,\"allowImportingTsExtensions\":true},\"files\":[` +
 		strings.Join(quoted, ",") + `$extra]}" > "$d/corral-tsc.json"; ` +

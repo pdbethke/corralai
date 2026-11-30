@@ -498,6 +498,7 @@ var printedMetrics = map[string]printedRow{
 	"cmd/corral/verify_attest.go:verifyWarehouseRows":  {Exempt: "error message: scan id and push count of a failed warehouse check"},
 	"cmd/corral/verify_attest.go:verifyRekorInclusion": {Fields: []string{"ScanRow.RekorLogIndex"}},
 	"cmd/corral/verify_attest.go:runVerifyLedger":      {Exempt: "verify result: entries checked and entries with a problem, computed at verify time"},
+	"cmd/corral/verify_attest.go:signatureTally":       {Exempt: "verify result: entries whose signature the given key verified, and entries nothing vouches for, computed at verify time"},
 	"cmd/corral/verify_attest.go:verifyReviewEntry":    {Exempt: exReview},
 
 	"internal/autoseat/autoseat.go:seat":                      {Exempt: "the evidence floor in a refusal is modelrank.DefaultMinRuns, a constant the caller passes, not a measurement"},

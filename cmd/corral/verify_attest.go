@@ -623,6 +623,10 @@ func runVerifyLedger(dir, pubFlag, repoFlag, expectHead string, stdout, stderr i
 		return 0
 	}
 	bad := 0
+	// What the signatures showed, counted for the summary: "chain intact"
+	// is about hashes and links, and a reader who gave a key must be told
+	// how many entries that key actually vouched for.
+	var verified, keyless, unchecked, unsigned int
 	for _, c := range checks {
 		mark := "✓"
 		what := "hash ok, link ok"
@@ -634,14 +638,18 @@ func runVerifyLedger(dir, pubFlag, repoFlag, expectHead string, stdout, stderr i
 			mark, what = "✗", c.Problem
 			bad++
 		case c.Keyless && c.SigOK:
+			keyless++
 			what += fmt.Sprintf(", signed keylessly by %s and verified against the Sigstore root, for %s", c.Signer, trust.Repo)
 		case c.Signed && c.SigChecked:
 			// Checked per entry (ChainCheck.SigChecked), never inferred from
 			// whether a key was given; Problem above caught a failed check.
+			verified++
 			what += fmt.Sprintf(", signed by %s and verified against %s", signerLabel(c), pubSource)
 		case c.Signed:
+			unchecked++
 			what += fmt.Sprintf(", signed by %s — unverified, signature NOT CHECKED (no --pub, no %s)", signerLabel(c), auditpush.LedgerPubKeyEnv)
 		default:
+			unsigned++
 			what += ", UNSIGNED"
 		}
 		if c.Note != "" {
@@ -669,7 +677,10 @@ func runVerifyLedger(dir, pubFlag, repoFlag, expectHead string, stdout, stderr i
 	// see that, so the anchor has to come from outside it. Saying "chain
 	// intact" and stopping implied a guarantee the check does not make.
 	// Found by a cold review, 2026-09-08 (R3).
+	// This line is read exactly by scripts/check-ledger-wasm.sh; what the
+	// signatures showed is the next one.
 	fmt.Fprintf(stdout, "%d entries, chain intact\n", len(checks))
+	fmt.Fprintln(stdout, "· signatures: "+signatureTally(pubSource, trust.Repo, verified, keyless, unchecked, unsigned))
 	if head := strings.TrimSpace(expectHead); head != "" {
 		// A PREFIX is accepted — an operator holds a short hash more often
 		// than a full one — but not a short one: `--expect-head a` matches
@@ -687,8 +698,34 @@ func runVerifyLedger(dir, pubFlag, repoFlag, expectHead string, stdout, stderr i
 		fmt.Fprintf(stdout, "✓ head is the expected %s — nothing was removed from the end\n", head)
 		return 0
 	}
-	fmt.Fprintln(stdout, "· intact means every entry present hashes, links and verifies. It does NOT mean none were removed from the END: dropping the newest entries leaves the rest valid, and no check inside the directory can see it. Anchor it from outside — the branch's git history, a Rekor receipt on a later entry, or `--expect-head <hash>`.")
+	fmt.Fprintln(stdout, "· intact means every entry present hashes and links, and every signature that was checked verifies; an UNSIGNED or unchecked entry is held in order by the chain and vouched for by no one. It does NOT mean none were removed from the END: dropping the newest entries leaves the rest valid, and no check inside the directory can see it. Anchor it from outside — the branch's git history, a Rekor receipt on a later entry, or `--expect-head <hash>`.")
 	return 0
+}
+
+// signatureTally says, for verify --ledger's summary, how many entries a
+// signature was verified for and how many nothing vouches for. The count
+// against a key is printed whenever a key was given, zero included: a reader
+// who named a key and saw only "chain intact" took a chain the key verified
+// none of for one it verified (the Lariat Swift ledger of 2026-11-29,
+// written where no certify key was configured).
+func signatureTally(pubSource, repo string, verified, keyless, unchecked, unsigned int) string {
+	var parts []string
+	if pubSource != "" {
+		parts = append(parts, fmt.Sprintf("%d verified against %s", verified, pubSource))
+	}
+	if keyless > 0 {
+		parts = append(parts, fmt.Sprintf("%d verified keylessly for %s", keyless, repo))
+	}
+	if unchecked > 0 {
+		parts = append(parts, fmt.Sprintf("%d signed, NOT CHECKED (no key given)", unchecked))
+	}
+	if unsigned > 0 {
+		parts = append(parts, fmt.Sprintf("%d UNSIGNED (in the chain's order, but nothing shows who wrote them)", unsigned))
+	}
+	if len(parts) == 0 {
+		return "none checked"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // signerLabel is who signed an entry: the name the chain holds for the key

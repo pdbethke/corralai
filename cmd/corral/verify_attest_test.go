@@ -737,3 +737,44 @@ func TestVerifyLedgerRefusesGarbageEnvKey(t *testing.T) {
 		t.Fatalf("stderr must name %s, got %q", auditpush.LedgerPubKeyEnv, errb.String())
 	}
 }
+
+// "chain intact" says the hashes and links hold; it never said who wrote the
+// entries, and its footnote claimed every entry "verifies". A chain of
+// unsigned entries checked against --pub printed "N entries, chain intact"
+// and that footnote (the Lariat Swift run's ledger, 2026-11-29, written where
+// no certify key was configured): a key given, nothing checked against it,
+// and a summary that read as a pass. Unsigned stays disclosed, not failed
+// (internal/ledger's walk says why), so the exit is still 0 — the summary
+// now counts what the key actually verified.
+func TestVerifyLedgerSummaryCountsWhatTheKeyVerified(t *testing.T) {
+	isolateStateHome(t)
+	// pushBundle installs a signer only when there is one, and a test before
+	// this one may have left its own installed: clear it, so these entries
+	// are written unsigned as a keyless machine writes them.
+	auditpush.SetLedgerSigner(nil)
+	t.Cleanup(func() { auditpush.SetLedgerSigner(nil) })
+	dir := t.TempDir()
+	for _, commit := range []string{"aaaa1111", "bbbb2222"} {
+		b := auditpush.Bundle{Scan: auditpush.ScanRow{Repo: "r", Commit: commit, ScanID: 1}, Files: []auditpush.Row{{Repo: "r", ScanID: 1, Path: "a.py"}}}
+		if _, err := pushBundle(dir+"/", b, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pub, _, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := runVerifyAttest([]string{"--ledger", dir, "--pub", hex.EncodeToString(pub)}, &out, &errb); code != 0 {
+		t.Fatalf("an unsigned chain is disclosed, not failed: exit %d\n%s%s", code, out.String(), errb.String())
+	}
+	s := out.String()
+	// The total's own line is unchanged: scripts/check-ledger-wasm.sh reads
+	// it exactly. The count is the line after it.
+	if !strings.Contains(s, "2 entries, chain intact\n· signatures: 0 verified against the --pub flag, 2 UNSIGNED (in the chain's order, but nothing shows who wrote them)\n") {
+		t.Errorf("the summary must count what the key verified:\n%s", s)
+	}
+	if strings.Contains(s, "hashes, links and verifies") {
+		t.Errorf("the footnote still says every entry verifies:\n%s", s)
+	}
+}

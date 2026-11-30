@@ -366,7 +366,7 @@ func TestPythonCoverageCmdUsesATempCoverageFileNotTheCwdDefault(t *testing.T) {
 	}
 	script := cmd[2]
 	for _, want := range []string{
-		"f=$(mktemp)",
+		"f=$(" + shMktempFile + ")",
 		`trap 'rm -f "$f"' EXIT`,
 		`COVERAGE_FILE="$f"`,
 	} {

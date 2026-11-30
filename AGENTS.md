@@ -539,9 +539,12 @@ only the authored one.
   run's group left the runner going on in the tree; the group kill (`killProcGroup` in
   `internal/sandbox/proc_unix.go`, which a timeout uses too, and `sandbox.StopRun`, the watch's) now
   also stops and kills every descendant it finds in `/proc`. Without `/proc` (macOS) it cannot, so
-  there the workspace stops no run at a line (`sandbox.KillsWholeTree`). A stopped run, like a
-  timed-out one, leaves the failure hook's `mktemp -d` directory behind (its EXIT trap does not run
-  on SIGKILL). And a stopped run is short, which exposed a third trap: Swift 6.3.2's driver judges a
+  there the workspace stops no run at a line (`sandbox.KillsWholeTree`). A killed run's wrappers
+  never reach their EXIT traps, so on the workspace substrate they make their temporary files in a
+  directory the runner makes for each run and removes from Go (`lang.RunTmpDirVar`); `stdbuf` gets
+  that directory as its TMPDIR, and `env` puts the command's own back (the Rust coreutils' `stdbuf`,
+  Ubuntu 26.04's, leaves a directory in TMPDIR on every run). The suite's own TMPDIR is never
+  changed: jest keeps its cache under it. And a stopped run is short, which exposed a third trap: Swift 6.3.2's driver judges a
   source unchanged when it is rewritten within the same whole second, so the original restored at
   once after a stopped mutant ran the mutant's code on the next build. A Swift workspace's every write
   and restore now waits out the file's second (`lang.SourceMtimeGrainer`, `adequacy.WithSourceMtimeGrain`,

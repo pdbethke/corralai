@@ -230,7 +230,7 @@ def pytest_configure(config):
 //     win an import from them.
 //   - The blank line before the block keeps the begin marker on a line of
 //     its own when pytest's last line had no newline.
-const pyReportScript = `if command -v awk >/dev/null 2>&1 && d=$(mktemp -d 2>/dev/null) && mkfifo "$d/err" 2>/dev/null && cat > "$d/` + pyReportModule + `.py" 2>/dev/null <<'CORRAL_PY'
+const pyReportScript = `if command -v awk >/dev/null 2>&1 && d=$(` + shMktempDir + ` 2>/dev/null) && mkfifo "$d/err" 2>/dev/null && cat > "$d/` + pyReportModule + `.py" 2>/dev/null <<'CORRAL_PY'
 ` + pyReportPlugin + `CORRAL_PY
 then
   trap 'rm -rf "$d"' EXIT

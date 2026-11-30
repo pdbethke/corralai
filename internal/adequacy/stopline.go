@@ -59,14 +59,34 @@ var errNoStdbuf = errors.New("stdbuf is not on PATH, so a run's output cannot be
 var errNoTreeKill = errors.New("this host has no /proc to find a run's processes from, so a stopped run's test processes in process groups of their own (swift test's runner is one) would go on running")
 
 // lineBufferedArgv is argv run under stdbuf -oL -eL, or an error when stdbuf
-// is not on PATH (errNoStdbuf).
-func lineBufferedArgv(argv []string) ([]string, error) {
+// (or env) is not on PATH (errNoStdbuf).
+//
+// stdbuf is corral's, not the project's, so what it leaves is corral's to
+// remove: the run's environment gives it the run's own directory as TMPDIR
+// (the caller sets that), and env puts the command's own TMPDIR back before
+// the command starts: tmpdir when the run had one (hasTmpdir), or none. The
+// Rust coreutils' stdbuf (uutils 0.10.0, Ubuntu 26.04's) makes a directory in
+// TMPDIR on every run and does not remove it; GNU's makes none.
+func lineBufferedArgv(argv []string, tmpdir string, hasTmpdir bool) ([]string, error) {
 	sb, err := exec.LookPath("stdbuf")
 	if err != nil {
 		return nil, errNoStdbuf
 	}
-	return append([]string{sb, "-oL", "-eL"}, argv...), nil
+	env, err := exec.LookPath("env")
+	if err != nil {
+		return nil, errNoEnv
+	}
+	restore := []string{"-u", "TMPDIR"}
+	if hasTmpdir {
+		restore = []string{"TMPDIR=" + tmpdir}
+	}
+	out := append([]string{sb, "-oL", "-eL", env}, restore...)
+	return append(out, argv...), nil
 }
+
+// errNoEnv is why a run cannot be line-buffered without env: it puts the
+// command's own TMPDIR back under stdbuf (lineBufferedArgv).
+var errNoEnv = errors.New("env is not on PATH, so a line-buffered run's own TMPDIR could not be put back under stdbuf")
 
 // maxWatchedLine bounds how much of one line a lineWatch holds: a line longer
 // than this is matched on its first maxWatchedLine bytes. A failure line is

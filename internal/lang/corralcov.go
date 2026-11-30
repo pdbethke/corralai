@@ -456,7 +456,7 @@ func firstLineExcerpt(s string) string {
 const coverageArgv0 = "corral-coverage"
 
 func coverageRunAndReduce(setup, env string, testCmd []string, reduce string) []string {
-	script := `d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT && ` + setup +
+	script := `d=$(` + shMktempDir + `) && trap 'rm -rf "$d"' EXIT && ` + setup +
 		env + ` "$@" >&2` +
 		"; rc=$?; " + suiteExitTrailer + "; " + reduce
 	return append([]string{"sh", "-c", script, coverageArgv0}, testCmd...)

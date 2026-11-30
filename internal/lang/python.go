@@ -765,7 +765,7 @@ func (pyPlugin) CoverageCmd(testCmd []string) (cmd []string, ok bool) {
 	// not litter the tree it is auditing. `coverage json` is pointed at the
 	// SAME COVERAGE_FILE so it reads the data the run just wrote, not
 	// whatever (if anything) happens to be sitting at the default path.
-	script := `f=$(mktemp) && trap 'rm -f "$f"' EXIT && ` +
+	script := `f=$(` + shMktempFile + `) && trap 'rm -f "$f"' EXIT && ` +
 		`COVERAGE_FILE="$f" ` + quotedInterp + " -m coverage run -m " + strings.Join(quotedModule, " ") +
 		`; rc=$?; ` + suiteExitTrailer + `; case $rc in 0|1) ;; *) exit "$rc" ;; esac; ` +
 		`COVERAGE_FILE="$f" ` + quotedInterp + " -m coverage json -o -"
@@ -1331,7 +1331,7 @@ func (pyPlugin) instrument(testCmd []string, sourceRoots []string) (cmd []string
 	// (Any non-zero exit refused until 2026-10-29: spec-kit's two tests
 	// that fail only under coverage threw away 13,445 green tests'
 	// evidence.)
-	script := `f=$(mktemp) && d=$(mktemp -d) && trap 'rm -rf "$f" "$d"' EXIT && ` +
+	script := `f=$(` + shMktempFile + `) && d=$(` + shMktempDir + `) && trap 'rm -rf "$f" "$d"' EXIT && ` +
 		`cat > "$d/corral_failed.py" <<'PYF'` + "\n" + pyFailedPlugin + "PYF\n" +
 		`CORRAL_FAILED="$d/failed" PYTHONPATH="$d${PYTHONPATH:+:$PYTHONPATH}" ` +
 		`COVERAGE_CORE=ctrace COVERAGE_FILE="$f" ` + qi + " -m " + strings.Join(q, " ") +

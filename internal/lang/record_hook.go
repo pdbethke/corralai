@@ -153,9 +153,10 @@ const RecordPrintMax = 30 << 10
 // The record file is `corral-record` inside a directory made for this run
 // alone (mktemp -d), so it cannot collide with a file the project writes, and
 // the directory is removed when the script exits. A run killed outright (a
-// timeout's SIGKILL) leaves it behind: inside a jail it goes with the jail's
-// /tmp, on --substrate workspace it stays in the runner's temporary
-// directory. `tail -c 1` decides whether the record ended with a newline; a
+// timeout's SIGKILL, a run stopped at its first failing test) never reaches
+// that: inside a jail the directory goes with the jail's /tmp, and on
+// --substrate workspace it is made inside the run's own directory
+// (RunTmpDirVar), which the workspace runner removes. `tail -c 1` decides whether the record ended with a newline; a
 // shell without it supplies none, the end marker then shares the record's
 // last line, and the block is incomplete, so it is not read: a missing tool
 // costs the record, never the run. For the same reason the end marker is
@@ -195,7 +196,7 @@ __corral_sub() {
   __corral_b=$__corral_b$__corral_a
 }
 __corral_d= __corral_why='make a temporary directory'
-if __corral_t=$(mktemp -d 2>/dev/null) && [ -n "$__corral_t" ]; then
+if __corral_t=$(` + shMktempDir + ` 2>/dev/null) && [ -n "$__corral_t" ]; then
   trap 'rm -rf "$__corral_t"' EXIT
   __corral_d=$__corral_t
   __corral_r="$__corral_d/corral-record"

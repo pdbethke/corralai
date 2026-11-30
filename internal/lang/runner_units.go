@@ -40,7 +40,7 @@ const unitsPrelude = `printf 'corral-units-cwd %s\n' "$(pwd -P)" && exec "$@"`
 // directory.
 func unitsSetupPrelude(setup string) string {
 	return `printf 'corral-units-cwd %s\n' "$(pwd -P)" || exit 1` + "\n" +
-		`d=$(mktemp -d) || exit 1` + "\n" +
+		`d=$(` + shMktempDir + `) || exit 1` + "\n" +
 		`trap 'rm -rf "$d"' EXIT` + "\n" +
 		setup + "\n" +
 		`"$@"`

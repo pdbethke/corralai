@@ -29,22 +29,27 @@ func TestStopRunKillsADescendantInAGroupOfItsOwn(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	var kids []int
+	// Wait for the shape this test is about, not just for two processes: sh
+	// forks the background child before that child runs setsid, so for a
+	// moment both descendants are in the run's group. Sampling that moment
+	// failed validate on main several times (2026-11-29/30) while it passed
+	// locally.
+	var kids, pgids []int
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if kids = descendants(cmd.Process.Pid); len(kids) == 2 {
+		kids, pgids = descendants(cmd.Process.Pid), nil
+		for _, k := range kids {
+			g, _ := syscall.Getpgid(k)
+			pgids = append(pgids, g)
+		}
+		if len(kids) == 2 && slices.ContainsFunc(pgids, func(g int) bool { return g != cmd.Process.Pid }) {
 			break
 		}
 	}
 	if len(kids) != 2 {
 		t.Fatalf("descendants = %v, want the two sleeps", kids)
 	}
-	pgids := []int{}
-	for _, k := range kids {
-		g, _ := syscall.Getpgid(k)
-		pgids = append(pgids, g)
-	}
 	if !slices.ContainsFunc(pgids, func(g int) bool { return g != cmd.Process.Pid }) {
-		t.Fatalf("pgids %v: the setsid child is in the run's group, so this tests nothing", pgids)
+		t.Fatalf("pgids %v: the setsid child never left the run's group, so this tests nothing", pgids)
 	}
 	StopRun(cmd)
 	_ = cmd.Wait()

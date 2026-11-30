@@ -103,10 +103,10 @@ merge-request target is `CI_MERGE_REQUEST_TARGET_BRANCH_NAME`.
 
 ```yaml
 corral:
-  # golang:1.26 carries Go only. The recipe runs `pytest -q`, so use an image
+  # golang:1.27 carries Go only. The recipe runs `pytest -q`, so use an image
   # that has your project's own toolchain and dependencies (and Go, to install
   # corral), or install them in before_script.
-  image: golang:1.26
+  image: golang:1.27
   variables:
     GIT_DEPTH: 0
     # CORRALAI_CERTIFY_KEY (hex seed), CORRAL_LEDGER_TOKEN, GEMINI_API_KEY and

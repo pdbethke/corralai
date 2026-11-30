@@ -56,7 +56,7 @@ topology here; historical analytics via MotherDuck → any BI tool (Metabase, Gr
 
 ## Stack
 
-- **Go** (go1.26), single binary. CGO-enabled on Linux (typical dev/prod hosts are
+- **Go** (go1.27), single binary. CGO-enabled on Linux (typical dev/prod hosts are
   linux/amd64, so DuckDB's CGO requirement is a non-issue; cross-OS distribution is
   a later concern).
 - Coordination: `modernc.org/sqlite` (pure-Go). Memory: `github.com/marcboeker/go-duckdb`.

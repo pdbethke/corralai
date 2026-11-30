@@ -4638,7 +4638,7 @@ func printWeakFile(w io.Writer, f reposcan.WeakFile) {
 	// deadline: a per-survivor fan-out the deadline cut short keeps the
 	// proofs its graded seats earned, and the writer line below says how
 	// many seats never graded.
-	if f.Survivors > 0 && !f.TestWriterFailed && (!f.TimedOut || f.PoolScored) && !f.PoolTestUnsound {
+	if f.ProvenCountShown() {
 		detail = fmt.Sprintf("(%d survivor(s), %d proven missed)", f.Survivors, f.ProvenMissed)
 	}
 	rate := fmt.Sprintf("%.2f", f.KillRate)

@@ -196,33 +196,41 @@ func TestAggregateMarksPoolTestUnsoundFiles(t *testing.T) {
 	}
 }
 
-// TestAggregateExcludesTimedOutFilesFromProvenMissedRollup is F3's
-// regression test: a timed-out verdict can still carry a real, nonzero
-// ProvenMissed (the pool-adequacy step finished before the deadline hit,
-// only test-critic stalled) — but printRepoReport never shows a per-file
-// proven-missed count for a [TIMED OUT] file, so the repo-level rollup must
-// not include it either: a reader seeing "N proven, catchable gap(s)" with
-// nothing but a [TIMED OUT] marker in the per-file listing has no way to
-// locate what the report claims.
-func TestAggregateExcludesTimedOutFilesFromProvenMissedRollup(t *testing.T) {
+// TestTheProvenRollupCountsWhatTheFileLinesShow: the repo-level total sums
+// exactly the counts the per-file lines print (WeakFile.ProvenCountShown).
+// A timed-out file whose pool scored before the deadline prints its count,
+// so the total includes it; one whose pool never scored prints none, so the
+// total leaves it out. F3 once excluded every timed-out file, and when the
+// per-file line began printing a scored one's count the total stayed behind:
+// the Lariat run of 2026-11-29 printed "12 proven" over file lines that
+// showed 19, each with its test.
+func TestTheProvenRollupCountsWhatTheFileLinesShow(t *testing.T) {
 	results := []FileResult{
 		{Job: Job{Path: "clean.py"}, Gradable: true,
-			Verdict: advpool.Verdict{DevKillRate: 0.9, Survivors: 2, MutantsTotal: 10, ProvenMissed: 2, DevScored: true}},
-		{Job: Job{Path: "timedout.py"}, Gradable: true,
-			Verdict: advpool.Verdict{DevKillRate: 0.5, Survivors: 3, MutantsTotal: 10, ProvenMissed: 3, TimedOut: true, DevScored: true}},
+			Verdict: advpool.Verdict{DevKillRate: 0.9, Survivors: 2, MutantsTotal: 10, ProvenMissed: 2, DevScored: true, PoolScored: true}},
+		{Job: Job{Path: "scored-then-timedout.py"}, Gradable: true,
+			Verdict: advpool.Verdict{DevKillRate: 0.5, Survivors: 3, MutantsTotal: 10, ProvenMissed: 3, TimedOut: true, DevScored: true, PoolScored: true}},
+		{Job: Job{Path: "unscored-timedout.py"}, Gradable: true,
+			Verdict: advpool.Verdict{DevKillRate: 0.5, Survivors: 4, MutantsTotal: 10, ProvenMissed: 4, TimedOut: true, DevScored: true}},
 	}
-	rep := Aggregate("o", "r", "c1", 2, 2, results, nil)
+	rep := Aggregate("o", "r", "c1", 3, 3, results, nil)
 
-	if rep.ProvenMissed != 2 {
-		t.Fatalf("rep.ProvenMissed = %d, want 2 — the timed-out file's 3 must be EXCLUDED from the rollup", rep.ProvenMissed)
+	if rep.ProvenMissed != 5 {
+		t.Fatalf("rep.ProvenMissed = %d, want 5: clean.py's 2 and the scored timed-out file's 3, never the unscored one's 4", rep.ProvenMissed)
 	}
-	// The per-file WeakFile still carries its own real ProvenMissed (a
-	// caller that prints per-file detail may still want it) — only the
-	// REPO-LEVEL sum excludes it.
+	shown := 0
 	for _, f := range rep.Weakest {
-		if f.Path == "timedout.py" && f.ProvenMissed != 3 {
-			t.Errorf("timedout.py's WeakFile.ProvenMissed = %d, want 3 (unchanged; only the rollup excludes it)", f.ProvenMissed)
+		if f.ProvenCountShown() {
+			shown += f.ProvenMissed
 		}
+		// The per-file field keeps its own value either way; only whether
+		// it is shown, and so summed, depends on the verdict's shape.
+		if f.Path == "unscored-timedout.py" && f.ProvenMissed != 4 {
+			t.Errorf("unscored-timedout.py's WeakFile.ProvenMissed = %d, want 4 (unchanged)", f.ProvenMissed)
+		}
+	}
+	if shown != rep.ProvenMissed {
+		t.Errorf("the file lines show %d proven, the total says %d", shown, rep.ProvenMissed)
 	}
 }
 

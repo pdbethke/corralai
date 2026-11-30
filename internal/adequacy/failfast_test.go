@@ -3,8 +3,10 @@
 package adequacy
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"testing"
@@ -304,5 +306,37 @@ func assertSameVerdict(t *testing.T, want, got Report) {
 		if w.TestsRun != g.TestsRun || w.Rule != g.Rule {
 			t.Errorf("mutant %s grading %+v != %+v", id, w, g)
 		}
+	}
+}
+
+// A run says which way fail-fast went, used as well as not used. Only the
+// note for a fail-fast NOT used was logged, so a run's own output could not
+// show whether its mutants stopped at their first failing test (the Lariat
+// Swift run of 2026-11-29 logged "not used" once, for one pass, and nothing
+// for every pass where it was used), and no timing from it could be read
+// as a measurement with fail-fast or without.
+func TestARunSaysWhenFailFastIsUsed(t *testing.T) {
+	var buf bytes.Buffer
+	prev, flags := log.Writer(), log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(prev); log.SetFlags(flags) })
+
+	rep, err := Score(context.Background(), &fakeSuite{}, map[string]string{}, "a.py", "ORIGINAL\n",
+		ffMutants(), ffCmd,
+		WithFailureParser(pythonFailureParser(t)),
+		WithMutantFailFast(pyFailFast(t)))
+	if err != nil {
+		t.Fatalf("Score: %v", err)
+	}
+	if !rep.FailFast {
+		t.Fatalf("FailFast = false, note %q: the fake runner accepts -x", rep.FailFastNote)
+	}
+	out := buf.String()
+	if !strings.Contains(out, ") used: each mutant's run stops at its first failing test") || !strings.Contains(out, "-x") {
+		t.Errorf("the log does not say fail-fast was used, and how:\n%s", out)
+	}
+	if strings.Contains(out, "not used") {
+		t.Errorf("the log says fail-fast was not used on a run that used it:\n%s", out)
 	}
 }

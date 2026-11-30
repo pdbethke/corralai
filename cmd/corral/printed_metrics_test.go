@@ -609,6 +609,7 @@ var printedMetrics = map[string]printedRow{
 	"internal/adequacy/score.go:Score":                                   {Fields: []string{"Row.Detail"}, Exempt: "error message: durations and exit codes of a failed probe; the count of mutants the compile gate could not judge is printed only inside the Row.Detail note text"},
 	"internal/advpool/aggregate.go:aggregate":                            {Fields: []string{"Row.MutantsDistinct", "Row.KillRate", "Row.Detail"}},
 	"internal/advpool/budget.go:String":                                  {Fields: []string{"Row.MutantBudget", "Row.MutantBudgetRule"}},
+	"internal/advpool/budget.go:roundCostClause":                         {Fields: []string{"Row.MutantBudget"}},
 	"internal/advpool/budget.go:WithTool":                                {Fields: []string{"Row.MutantBudget", "ToolMutantCounts.Taken", "ToolMutantCounts.Dropped"}},
 	"internal/advpool/budget.go:WithTools":                               {Fields: []string{"Row.MutantBudget", "ToolMutantCounts.Taken", "ToolMutantCounts.Dropped"}},
 	"internal/advpool/driver.go:NewDriver":                               {Exempt: "error message: builds failure text from causes, ids and paths via %v; no measured number"},

@@ -1154,10 +1154,13 @@ runner. The design, and the week that produced it:
   same — and on `psf/requests` that put most of a four-hour run into files with
   the least to get wrong (`api.py`: complexity 8, 39 mutants, 36 survivors,
   timed out). Under `--substrate workspace` the budget is also **fitted to your
-  `--timeout`** from a *measured* cost: the concurrency probe already ran this
-  file's own selected tests in every tree, twice, so half of it is what one round
-  of mutants costs, and a budget that would not grade inside half the deadline is
-  lowered — never below the floor — under its own rule name. On `certify
+  `--timeout`** from a *measured* cost: the rebuild run, one run of the file
+  changed so it must recompile and relink in a tree its earlier runs warmed, which
+  is what each mutant pays (or, where no rebuild run was made, half the
+  concurrency probe, which ran the file's tests in every tree twice; on a language
+  whose trees build from scratch that is half a cold build), and a budget that
+  would not grade inside half the deadline is lowered — never below the floor —
+  under its own rule name, which says which run it was fitted to. On `certify
   --local`, `--n-mutants N` sets a per-seat budget by hand instead (`certify
   --repo` has no `--n-mutants`); it is never fitted. **Every verdict, ledger row and signed statement carries the
   budget and its rule** (`complexity`, `complexity-fitted`, `explicit`, `default`),

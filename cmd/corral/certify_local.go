@@ -2050,16 +2050,34 @@ func normalizedConcurrency(d *adequacy.Disclosure) advpool.Concurrency {
 	return advpool.Concurrency{Trees: d.Trees, Note: d.Note, Shared: d.Shared}
 }
 
-// mutantRoundCost is half the workspace probe's duration: the probe ran the
-// file's selected command in every tree at once, twice (baseline, canary),
-// so half of it is one round of Trees suite runs under the contention the
-// real dev pass will see — a measurement of what grading Trees mutants
-// costs, not an estimate. 0 whenever the probe did not run.
-func mutantRoundCost(d *adequacy.Disclosure) time.Duration {
-	if d == nil || d.Trees < 2 || d.ProbeDuration <= 0 {
-		return 0
+// mutantRoundCost is the measured cost of one round of Trees mutants, and
+// the run it was measured on (advpool.RunSpec.MutantRoundCostFrom). It is
+// the pool's rebuild run where one was made: one run of the file changed so
+// it must recompile and relink, in a tree the baseline-stability runs
+// warmed, which is the cost a mutant pays. It is measured alone, so Trees
+// mutants at once can each take longer; the fit plans only half the
+// deadline for the dev pass (advpool's fitShare). Without a rebuild run it
+// is half the concurrency probe, which ran the file's command in every tree
+// at once twice (baseline, canary): one round under the dev pass's
+// contention where a tree's first run is warm, but half a cold build where
+// it builds from scratch, as every Swift tree does. That was the only
+// measure until 2026-11-30, and on taplin/Lariat it said 52 s a round where
+// mutants took a median 7-8 s. 0, "" whenever neither ran or there is one
+// tree.
+func mutantRoundCost(d *adequacy.Disclosure) (time.Duration, string) {
+	if d == nil || d.Trees < 2 {
+		return 0, ""
 	}
-	return d.ProbeDuration / 2
+	// The rebuild run first: it is what a mutant pays. Half the probe was
+	// half a cold build wherever a tree's first run builds from scratch
+	// (TestTheBudgetIsFittedToTheRebuildRunNotTheColdProbe).
+	if d.RebuildDuration > 0 {
+		return d.RebuildDuration, advpool.RoundCostRebuildRun
+	}
+	if d.ProbeDuration <= 0 {
+		return 0, ""
+	}
+	return d.ProbeDuration / 2, advpool.RoundCostProbe
 }
 
 // poolDuration is what the workspace substrate spent before it could score
@@ -2181,11 +2199,10 @@ func newAuditRunSpec(in localAuditInput, roles auditRoles, subj runSubject) advp
 		// half the probe, which ran this file's own selected command in
 		// every tree twice. 0 when no probe ran (a pool of one, the jail),
 		// and then nothing is fitted and nothing claims to have been.
-		Deadline:        in.timeout,
-		MutantRoundCost: mutantRoundCost(in.concurrency),
-		NMutants:        n,
-		Lang:            subj.lang,
-		MaxShards:       resolveMaxShards(in.maxShards),
+		Deadline:  in.timeout,
+		NMutants:  n,
+		Lang:      subj.lang,
+		MaxShards: resolveMaxShards(in.maxShards),
 		// Both challenger seats, from the SAME resolved struct the
 		// RoleAssignment was built from — so a seat that is named, paid for and
 		// recorded is also a seat the driver can actually run.
@@ -2222,6 +2239,7 @@ func newAuditRunSpec(in localAuditInput, roles auditRoles, subj runSubject) advp
 			rs.PriorSource = in.prior.Source
 		}
 	}
+	rs.MutantRoundCost, rs.MutantRoundCostFrom = mutantRoundCost(in.concurrency)
 	return rs
 }
 

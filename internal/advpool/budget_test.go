@@ -217,3 +217,27 @@ func TestPriorReachesTheGeneratorPromptAndTheVerdict(t *testing.T) {
 		t.Errorf("verdict does not carry the prior's disclosure: %+v", v)
 	}
 }
+
+// A fitted budget says which measurement it was fitted to. The rebuild run is
+// ONE mutant-shaped run in a warm tree, not a round, so its sentence says so;
+// the probe's half is a round, as before (and a budget recorded before the
+// source was, with none, reads as it always did).
+func TestAFittedBudgetSaysWhatItsRoundCostWasMeasuredOn(t *testing.T) {
+	sigs := sigsOf(23, 9, 8, 6, 4, 3, 2, 1) // complexity 56 → ceiling 40
+	rs := RunSpec{MaxShards: 8, Deadline: 30 * time.Minute, MutantRoundCost: 5 * time.Minute, MutantRoundCostFrom: RoundCostRebuildRun, Concurrency: Concurrency{Trees: 6}}
+	_, b := PlanShards(sigs, rs)
+	if b.RoundCostFrom != RoundCostRebuildRun {
+		t.Fatalf("RoundCostFrom = %q, want %q", b.RoundCostFrom, RoundCostRebuildRun)
+	}
+	if got, want := b.String(), "a mutant's rebuild run measured 5m0s on this file's tests, and 6 run at once"; !strings.Contains(got, want) {
+		t.Errorf("budget line %q lacks %q", got, want)
+	}
+	rs.MutantRoundCostFrom = RoundCostProbe
+	if _, b = PlanShards(sigs, rs); !strings.Contains(b.String(), "a round of 6 mutants measured 5m0s on this file's tests") {
+		t.Errorf("probe-fitted budget line: %q", b.String())
+	}
+	b.RoundCostFrom = ""
+	if !strings.Contains(b.String(), "a round of 6 mutants measured 5m0s on this file's tests") {
+		t.Errorf("a budget recorded with no source must read as before: %q", b.String())
+	}
+}

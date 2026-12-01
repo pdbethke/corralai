@@ -1194,3 +1194,33 @@ func TestTreeRel(t *testing.T) {
 		}
 	}
 }
+
+// PHPUnit 9 reads ONE test argument: given two files it ran the first and
+// left the second unrun (capture phpunit9-units-multi.txt: 1 of the 3 tests
+// in MultiATest.php and MultiBTest.php). So the row says, from the listing's
+// own version line, that this PHPUnit runs one unit per command; from 10 it
+// runs every file it is given (phpunit-units-multi.txt on 11.5; 10.5 and
+// 12.5 measured the same, 2026-12-01). Since rc.35 the several-file command
+// was used on 9.6 regardless: a mutant was graded by its selection's first
+// test file only, and the positive control's canary, sorted in after it, was
+// never loaded, so every ramsey/uuid file was refused as "not collected".
+func TestPHPUnit9RunsOneUnitPerCommand(t *testing.T) {
+	if got := unitFixture(t, "phpunit9-units-multi.txt"); !strings.Contains(got, "OK (1 test, 1 assertion)") || strings.Contains(got, "Multi B") {
+		t.Fatalf("the capture no longer shows PHPUnit 9 running only the first file:\n%s", got)
+	}
+	php, _ := ByName("php")
+	inv := Cmd([]string{"vendor/bin/phpunit", "-c", "units/phpunit/phpunit.xml", "--testsuite", "unit"})
+	if why := UnitsApartFromListing(php, inv, unitFixture(t, "phpunit9-units.txt")); !strings.Contains(why, "PHPUnit 9.6.39") {
+		t.Errorf("PHPUnit 9.6.39's listing: UnitsApart = %q, want a reason naming the version", why)
+	}
+	for _, f := range []string{"phpunit10-units.txt", "phpunit-units.txt", "phpunit12-units.txt"} {
+		if why := UnitsApartFromListing(php, inv, unitFixture(t, f)); why != "" {
+			t.Errorf("%s: UnitsApart = %q, want none: this PHPUnit runs every file it is given", f, why)
+		}
+	}
+	// A runner whose row declares nothing runs several units together.
+	js, _ := ByName("javascript")
+	if why := UnitsApartFromListing(js, Cmd([]string{"npx", "jest"}), unitFixture(t, "phpunit9-units.txt")); why != "" {
+		t.Errorf("a row with no UnitsApart said %q", why)
+	}
+}

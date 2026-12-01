@@ -56,6 +56,10 @@ func unitMap(ev UnitEvidence, uf UnitFiles) testmap.Map {
 		Sources: map[string]testmap.Source{},
 		Tests:   make(map[string]testmap.Node, len(ev.Units)),
 		Note:    ev.Note,
+		// The listing's own answer (lang.UnitsApartFromListing), so the
+		// selection engine never names two units in one command for a
+		// runner that would run only the first.
+		UnitsApart: ev.UnitsApart,
 	}
 	for _, u := range ev.Units {
 		m.Tests[u.Unit] = testmap.Node{ID: u.Unit, Grain: testmap.GrainUnit, Files: uf.TestFiles(u.Unit), Err: u.Err}

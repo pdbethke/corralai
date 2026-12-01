@@ -64,6 +64,18 @@ func ListUnitsCmd(p Plugin, inv Invocation) ([]string, bool) {
 	return append([]string{"sh", "-c", prelude, "corral-units"}, cmd...), true
 }
 
+// UnitsApartFromListing is argv's runner's Runner.UnitsApart over
+// ListUnitsCmd's stdout: why the runner, at the version its listing shows,
+// runs one unit per command, or "" (no row, no UnitsApart, or units run
+// together).
+func UnitsApartFromListing(p Plugin, inv Invocation, stdout string) string {
+	r, ok := RunnerFor(p, inv)
+	if !ok || r.UnitsApart == nil {
+		return ""
+	}
+	return r.UnitsApart(stdout)
+}
+
 // ParseUnitList reads ListUnitsCmd's stdout into repository-relative unit
 // names, sorted and deduplicated; nil when the output does not open with the
 // working-directory line or the runner's listing cannot be read. An absolute

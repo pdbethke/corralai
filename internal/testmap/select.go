@@ -414,6 +414,9 @@ func unitsCmd(m Map, r lang.Runner, argv, units []string, closed bool, exclude m
 		units = append(units, other)
 		sort.Strings(units)
 	}
+	if len(units) > 1 && m.UnitsApart != "" {
+		return nil, nil, fmt.Errorf("testmap: the %s runner cannot run the %d selected units in one command: %s", r.ID, len(units), m.UnitsApart)
+	}
 	if n := argvLen(units); n > MaxCommandBytes {
 		return nil, nil, fmt.Errorf("testmap: %d selected units take %d bytes of command line, over the %d bytes the jail's one shell argument can carry, and a unit has nothing coarser to widen to", len(units), n, MaxCommandBytes)
 	}

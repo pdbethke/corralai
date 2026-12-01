@@ -770,7 +770,15 @@ package reposcan
 // can now plan more mutants, so its verdict can change for unchanged source.
 // MutantBudget gained RoundCostFrom, a field inside a type the Verdict holds,
 // which the shallow fingerprint below does not see. Behaviour bump.
-const VerdictGeneration = "66"
+// "67" (2026-12-01): PHPUnit 9 runs only the first of several test files
+// its command line names (9.6.39: 1 of 3 tests), and since "47" a PHP file
+// whose evidence selected several test files was graded by one command
+// naming them all: on PHPUnit 9 each mutant faced only the first, and the
+// positive control's canary, sorted in after it, never ran, so the file was
+// refused as "not collected" (every ramsey/uuid file, CI run 46659684623).
+// Where the unit listing shows PHPUnit 9, a selection of several files now
+// runs as the whole command. Behaviour bump; the shape is unchanged.
+const VerdictGeneration = "67"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

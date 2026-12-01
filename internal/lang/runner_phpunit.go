@@ -213,6 +213,36 @@ func phpunitUnitsCmd(argv []string, units []string) ([]string, bool) {
 	return append(append(slices.Clone(head), kept...), units...), true
 }
 
+// phpunitUnitsApart is the row's Runner.UnitsApart. PHPUnit 9 reads ONE
+// test argument: given two test files it ran the first and left the second
+// unrun (capture phpunit9-units-multi.txt, PHPUnit 9.6.39: 1 of the 3 tests
+// in the two files ran), while 10.5, 11.5 and 12.5 ran every file they were
+// given (phpunit-units-multi.txt on 11.5; 10.5 and 12.5 measured the same,
+// 2026-12-01). The version is read off the listing's own first line,
+// "PHPUnit 9.6.39 by Sebastian Bergmann and contributors.", which every
+// PHPUnit from 9.6 to 12.5 prints (phpunit9-units.txt, phpunit10-units.txt,
+// phpunit-units.txt, phpunit12-units.txt); a listing with no such line says
+// nothing either way, and is taken as running units together, as before.
+// Below 9 nothing was run: those majors get 9's answer, the safe one (a
+// selection run as the whole command is slower, never wrong).
+func phpunitUnitsApart(listing string) string {
+	for _, line := range strings.Split(listing, "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "PHPUnit ")
+		if !ok {
+			continue
+		}
+		version, _, ok := strings.Cut(rest, " ")
+		if !ok {
+			continue
+		}
+		if major, _, _ := strings.Cut(version, "."); len(major) == 1 && major >= "0" && major <= "9" {
+			return "PHPUnit " + version + " runs only the first test file its command line names, so several test files are never run in one command (from PHPUnit 10 they are)"
+		}
+		return ""
+	}
+	return ""
+}
+
 // phpunitUnitArgs splits argv at its phpunit word into the words up to it
 // and the options after it, without the file arguments. PHPUnit reads
 // options after a file (measured: `tests/ATest.php --group slow` ran one

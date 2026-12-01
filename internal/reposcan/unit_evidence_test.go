@@ -1549,3 +1549,22 @@ func TestAUnitsRecordedReasonQuotesNoCommandAndNoParserText(t *testing.T) {
 		clean(t, u.Err)
 	})
 }
+
+// The pass reads from the listing's own output whether its runner runs one
+// unit per command (lang.UnitsApartFromListing: PHPUnit 9 runs only the
+// first test file it is given), and the map built from it carries that to
+// the selection engine, which then never names two units in one command.
+func TestUnitPassCarriesTheListingsOneUnitPerCommand(t *testing.T) {
+	listing, err := os.ReadFile("../lang/testdata/runners/phpunit9-units.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newUnitFixture(t, "php", []string{"vendor/bin/phpunit", "-c", "units/phpunit/phpunit.xml", "--testsuite", "unit"}, string(listing))
+	ev := f.collect(context.Background(), "/fixture", 1)
+	if !strings.Contains(ev.UnitsApart, "PHPUnit 9.6.39") {
+		t.Fatalf("ev.UnitsApart = %q, want the listing's reason (ev %+v)", ev.UnitsApart, ev)
+	}
+	if m := MapFromUnits(ev, fileUnitLanding(f.p), f.inv, f.p); m.UnitsApart != ev.UnitsApart {
+		t.Errorf("MapFromUnits dropped it: %q, want %q", m.UnitsApart, ev.UnitsApart)
+	}
+}

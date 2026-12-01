@@ -664,6 +664,12 @@ want rspec-units-multi 3 "$(multiran rspec-units-multi.txt)"
 multi phpunit-units-multi.txt "vendor/bin/phpunit --testdox units/multi/phpunit/tests" \
   vendor/bin/phpunit --testdox units/multi/phpunit/tests/MultiATest.php units/multi/phpunit/tests/MultiBTest.php
 want phpunit-units-multi 3 "$(multiran phpunit-units-multi.txt)"
+# PHPUnit 9 reads ONE test argument: given two files it runs the first and
+# ignores the second (2026-12-01: 1 of the 3 tests ran), so the row runs
+# several files in one command only from PHPUnit 10 (phpunitUnitsApart).
+multi phpunit9-units-multi.txt "pv/9/vendor/bin/phpunit --testdox units/multi/phpunit/tests" \
+  pv/9/vendor/bin/phpunit --testdox units/multi/phpunit/tests/MultiATest.php units/multi/phpunit/tests/MultiBTest.php
+want phpunit9-units-multi 1 "$(multiran phpunit9-units-multi.txt)"
 (cd units/cargo && multi cargo-units-multi.txt "cargo test --workspace" cargo test -p units-a -p units-b --lib)
 want cargo-units-multi 3 "$(multiran cargo-units-multi.txt)"
 # cargo selects targets across the packages it is given: units-a/lib with

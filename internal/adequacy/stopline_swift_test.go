@@ -95,7 +95,7 @@ func TestSwiftRunStopsAtItsFirstFailingTest(t *testing.T) {
 
 // AND SCORE GRADES A REAL SWIFT MUTANT WITH IT: the healthy suite proves
 // the stop line (rep.FailFast), the mutant that breaks add is killed in its
-// first XCTest test instead of after the 5 s tests of both frameworks, the
+// first XCTest test instead of after the 12 s tests of both frameworks, the
 // killing test is named, and the kill is confirmed (by repeating the run:
 // a stopped run writes no record, and confirm-alone needs the record's id).
 func TestScoreStopsARealSwiftMutantAtItsFirstFailingTest(t *testing.T) {
@@ -108,8 +108,12 @@ func TestScoreStopsARealSwiftMutantAtItsFirstFailingTest(t *testing.T) {
 	if out, err := exec.Command("cp", "-r", filepath.Join("testdata", "swift-failfast")+"/.", dir).CombinedOutput(); err != nil {
 		t.Fatalf("copy fixture: %v\n%s", err, out)
 	}
-	t.Setenv("FF_XC_SLEEP", "5")
-	t.Setenv("FF_ST_SLEEP", "5")
+	// 12 s per framework, so a run that was not stopped takes at least 24 s
+	// plus its rebuild, and one that was stopped is its rebuild and testA.
+	// With 5 s each and a 9 s bar a stopped run failed on a CI runner whose
+	// relink took most of 9.56 s (2026-12-01, PR #607's validate).
+	t.Setenv("FF_XC_SLEEP", "12")
+	t.Setenv("FF_ST_SLEEP", "12")
 	const path = "Sources/Calc/Calc.swift"
 	code, err := os.ReadFile(filepath.Join(dir, path)) // #nosec G304 -- the fixture's copy
 	if err != nil {
@@ -141,8 +145,8 @@ func TestScoreStopsARealSwiftMutantAtItsFirstFailingTest(t *testing.T) {
 	if g.KillConfirmation != KillConfirmedRepeated {
 		t.Errorf("KillConfirmation = %q, want %q: a stopped run writes no record, so its kill is confirmed by a repeat", g.KillConfirmation, KillConfirmedRepeated)
 	}
-	if g.Duration >= 9*time.Second {
-		t.Fatalf("the mutant's run took %s: it ran the suite's 10 s of tests instead of stopping at testA", g.Duration)
+	if g.Duration >= 17*time.Second {
+		t.Fatalf("the mutant's run took %s (baseline %s): it ran the suite's 24 s of tests instead of stopping at testA", g.Duration, rep.BaselineDuration)
 	}
 	t.Logf("baseline %s, mutant run %s (rebuild included)", rep.BaselineDuration, g.Duration)
 }

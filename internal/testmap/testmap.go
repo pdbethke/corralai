@@ -58,6 +58,13 @@ type Map struct {
 	Tests   map[string]Node   // key: node id
 	Edges   []Edge            // sorted by (Source, Test)
 	Note    string            // why the evidence is partial or absent, verbatim
+	// UnitsApart is why the runner, at the version its unit listing showed,
+	// runs only one unit per command (lang.UnitsApartFromListing: PHPUnit 9
+	// runs the first test file it is given and not the rest); "" when its
+	// several-unit command runs every unit it names. When set, no command
+	// names more than one unit (unitsCmd), and a selection of several is
+	// refused, so its caller runs its whole command.
+	UnitsApart string
 }
 
 // Source is what is known about one source file independent of any test.

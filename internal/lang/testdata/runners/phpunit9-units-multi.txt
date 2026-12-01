@@ -1,0 +1,9 @@
+# argv: pv/9/vendor/bin/phpunit --testdox units/multi/phpunit/tests
+$ pv/9/vendor/bin/phpunit --testdox units/multi/phpunit/tests/MultiATest.php units/multi/phpunit/tests/MultiBTest.php
+PHPUnit 9.6.39 by Sebastian Bergmann and contributors.
+
+Multi A
+ ✔ A one
+
+
+OK (1 test, 1 assertion)

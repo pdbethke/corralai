@@ -61,6 +61,9 @@ type wireMap struct {
 	Tests   map[string]wireNode   `json:"tests"`
 	Edges   []wireEdge            `json:"edges"`
 	Note    string                `json:"note"`
+	// UnitsApart is Map.UnitsApart, written only when set, so a map of a
+	// runner that runs units together serialises, and digests, as before.
+	UnitsApart string `json:"units_apart,omitempty"`
 }
 
 func toWireRanges(rs []lang.LineRange) []wireRange {
@@ -105,7 +108,7 @@ func sortedCopy(s []string) []string {
 // Command and Scope keep their order; argv order is meaning.
 func toWire(m Map) wireMap {
 	w := wireMap{Schema: m.Schema, Lang: m.Lang, Runner: m.Runner, Command: m.Command,
-		Scope: m.Scope, Tree: m.Tree, Method: m.Method, Of: m.Of, Note: m.Note}
+		Scope: m.Scope, Tree: m.Tree, Method: m.Method, Of: m.Of, Note: m.Note, UnitsApart: m.UnitsApart}
 	if m.Sources != nil {
 		w.Sources = make(map[string]wireSource, len(m.Sources))
 		for k, s := range m.Sources {
@@ -165,7 +168,7 @@ func Read(r io.Reader) (Map, error) {
 		return Map{}, fmt.Errorf("testmap: schema %d is not supported (this build reads schema %d)", w.Schema, Schema)
 	}
 	m := Map{Schema: w.Schema, Lang: w.Lang, Runner: w.Runner, Command: w.Command,
-		Scope: w.Scope, Tree: w.Tree, Method: w.Method, Of: w.Of, Note: w.Note}
+		Scope: w.Scope, Tree: w.Tree, Method: w.Method, Of: w.Of, Note: w.Note, UnitsApart: w.UnitsApart}
 	if w.Sources != nil {
 		m.Sources = make(map[string]Source, len(w.Sources))
 		for k, s := range w.Sources {

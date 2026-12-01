@@ -95,6 +95,13 @@ type UnitEvidence struct {
 	// line can say once that the evidence came from a command the operator
 	// did not write. It is not Note, which says why a pass did NOT run.
 	Changed string `json:",omitempty"`
+	// UnitsApart is the listing's answer to whether its runner runs several
+	// units in one command (lang.UnitsApartFromListing): why it runs one per
+	// command, "" when it runs them together. Read off the listing the pass
+	// already ran, and carried onto the map (MapFromUnits), so a PHPUnit 9
+	// selection of several test files is never run as one command that runs
+	// only the first.
+	UnitsApart string `json:",omitempty"`
 }
 
 // Reasons a unit contributes nothing. They are written into UnitResult.Err
@@ -348,7 +355,7 @@ func CollectUnitEvidence(ctx context.Context, runner commandRunner, files map[st
 			said = append(said, fmt.Sprintf("the pass's seed could not be removed: %v", err))
 		}
 	}
-	return UnitEvidence{Ran: true, Units: results, Changed: unitsChanged(note, said)}
+	return UnitEvidence{Ran: true, Units: results, Changed: unitsChanged(note, said), UnitsApart: lang.UnitsApartFromListing(p, inv, out)}
 }
 
 // seedingRunner is a commandRunner that can write the tree once for many

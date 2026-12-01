@@ -3,6 +3,7 @@
 package testmap
 
 import (
+	"bytes"
 	"reflect"
 	"strings"
 	"testing"
@@ -208,5 +209,44 @@ func TestRanRedInNamesOnlyUnitsWhoseRunFailed(t *testing.T) {
 	got := RanRedIn(m, sel, func(n Node) bool { return strings.HasPrefix(n.Err, "run failed: ") })
 	if want := []string{"test/b.test.js", "test/e.test.js"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("RanRedIn = %v, want %v", got, want)
+	}
+}
+
+// A map whose runner runs one unit per command (Map.UnitsApart, from the
+// listing: PHPUnit 9) never yields a command naming several units. Each
+// such selection is refused with the reason, and the caller falls back to
+// its whole command, as for any selection no command runs exactly. One
+// unit is still a command. The authored pass adds a unit to the selection,
+// so it is refused too: on PHPUnit 9 its file was the one left unrun.
+func TestAMapWhoseRunnerRunsOneUnitPerCommandNeverNamesTwo(t *testing.T) {
+	r := jestRow(t)
+	m := unitMap([]string{"test/a.test.js", "test/b.test.js"}, "test/a.test.js", "test/b.test.js")
+	m.UnitsApart = "PHPUnit 9.6.39 runs only the first test file its command names"
+	if _, err := Select(m, r, jestArgv, "", "src/a.js", ""); err == nil || !strings.Contains(err.Error(), m.UnitsApart) {
+		t.Errorf("two covering units: err = %v, want a refusal naming %q", err, m.UnitsApart)
+	}
+	one := unitMap([]string{"test/a.test.js", "test/b.test.js"}, "test/a.test.js")
+	one.UnitsApart = m.UnitsApart
+	sel, err := Select(one, r, jestArgv, "", "src/a.js", "")
+	if err != nil || !reflect.DeepEqual(sel.Tests, []string{"test/a.test.js"}) {
+		t.Fatalf("one covering unit: %+v err=%v, want it selected", sel, err)
+	}
+	if _, err := AuthoredTestCmd(one, sel, r, jestArgv, "/repo", "test/new.test.js"); err == nil || !strings.Contains(err.Error(), one.UnitsApart) {
+		t.Errorf("selection plus the authored unit: err = %v, want a refusal naming %q", err, one.UnitsApart)
+	}
+	// It survives the map's JSON, and a map without it writes the bytes it
+	// always did (no field), so no other runner's digest moves.
+	var buf bytes.Buffer
+	if err := Write(&buf, one); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(&buf)
+	if err != nil || back.UnitsApart != one.UnitsApart {
+		t.Errorf("read back UnitsApart = %q (err %v), want %q", back.UnitsApart, err, one.UnitsApart)
+	}
+	buf.Reset()
+	one.UnitsApart = ""
+	if err := Write(&buf, one); err != nil || strings.Contains(buf.String(), "units_apart") {
+		t.Errorf("a map with no UnitsApart wrote the field: %s", buf.String())
 	}
 }

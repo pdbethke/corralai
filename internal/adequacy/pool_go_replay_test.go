@@ -30,8 +30,15 @@ func TestAWorkspaceGoBaselineThatReplaysCreditsAFalseKill(t *testing.T) {
 	files := map[string]string{
 		"go.mod":    "module example.com/a\n\ngo 1.21\n",
 		"a.go":      code,
-		"a_test.go": "package a\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestSlow(t *testing.T) { t.Log(Unchecked()); time.Sleep(600 * time.Millisecond) }\n",
+		"a_test.go": "package a\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestSlow(t *testing.T) { t.Log(Unchecked()); time.Sleep(3 * time.Second) }\n",
 	}
+	// The test sleeps 3 s so that both halves hold with a wide margin on a
+	// slow machine. As typed, the cap is three times a REPLAYED baseline,
+	// which is the go command's own overhead: it was over 330 ms on a CI
+	// runner (2026-11-30), so the cap passed the 991 ms the mutant's run
+	// took with a 600 ms sleep, the run finished inside it, and the control
+	// failed. Rewritten, the cap is three times a real 3 s run, far above a
+	// mutant's.
 	cmd := []string{"go", "test", "./..."}
 	mutants := []Mutant{{ID: "m", Search: "return 1", Replace: "return 2"}}
 	lowFloor := func(c *scoreConfig) { c.capFloor = 200 * time.Millisecond }
@@ -62,10 +69,10 @@ func TestAWorkspaceGoBaselineThatReplaysCreditsAFalseKill(t *testing.T) {
 		}
 		pm := rep.PerMutant["m"]
 		if !rewritten && pm.KillConfirmation != KillConfirmedReprobed {
-			t.Errorf("as typed: m = %+v, want the timeout kill a replayed baseline credits (the control)", pm)
+			t.Errorf("as typed: m = %+v (baseline %s), want the timeout kill a replayed baseline credits (the control)", pm, rep.BaselineDuration)
 		}
 		if rewritten && (!hasID(rep.Survived, "m") || hasID(rep.Killed, "m")) {
-			t.Errorf("with -count=1: Killed = %v, Survived = %v (m = %+v), want m a survivor", rep.Killed, rep.Survived, pm)
+			t.Errorf("with -count=1: Killed = %v, Survived = %v (m = %+v, baseline %s), want m a survivor", rep.Killed, rep.Survived, pm, rep.BaselineDuration)
 		}
 		if got := read(t, root, "a.go"); got != code {
 			t.Fatalf("a.go left as %q", got)

@@ -9,6 +9,16 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Changed
+
+- **One-time cache miss.** `reposcan.VerdictGeneration` is now 66 (rc.36 shipped 65): a file graded on `--substrate workspace` can now be planted with more mutants (see Fixed), so every cached verdict is measured once more.
+
+### Fixed
+
+- **`--substrate workspace`: a file's mutant budget is fitted to what a mutant costs, not to a cold build.** corral lowers a complexity-derived budget that would not grade inside half the per-file `--timeout`, and it priced a round of mutants at half its concurrency probe. That probe runs the unmutated suite in every tree and then the canary, and where each tree builds from scratch (every Swift tree builds its own `.build`) its first round is a cold build: on taplin/Lariat it priced a round of 2 mutants at 52 s while the mutants took a median 7-8 s, and `Runtime.swift`'s 40 mutants were cut to 34. The budget is now fitted to the file's rebuild run where one was made: one run of the file changed so it must recompile and relink, in a tree its baseline-stability runs warmed. It is measured alone, so mutants run at once can each take longer; the fit already plans only half the deadline. The budget line says which run it was fitted to (`a mutant's rebuild run measured 9s on this file's tests, and 2 run at once`), and the verdict (`--out`) carries it as `round_cost_from` in `mutant_budget`. The ledger entry records a file's budget total and rule, as before: neither the round cost nor its source is in it.
+
 ## [v1.0.0-rc.36] — 2026-11-30
 
 ### Added

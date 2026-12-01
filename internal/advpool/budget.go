@@ -99,7 +99,26 @@ type MutantBudget struct {
 	RoundCostMillis int64 `json:"round_cost_ms,omitempty"`
 	Trees           int   `json:"trees,omitempty"`
 	Exceeds         bool  `json:"exceeds,omitempty"`
+	// RoundCostFrom is the run RoundCostMillis was measured on
+	// (RunSpec.MutantRoundCostFrom): RoundCostRebuildRun or RoundCostProbe,
+	// set wherever RoundCostMillis is. "" on a budget recorded before it
+	// was, which was always the probe.
+	RoundCostFrom string `json:"round_cost_from,omitempty"`
 }
+
+// The two runs a round cost is measured on (RunSpec.MutantRoundCostFrom).
+const (
+	// RoundCostRebuildRun is the workspace pool's rebuild run
+	// (adequacy.WorkspacePool.MeasureRebuild): ONE run of the file changed
+	// so it must recompile and relink, in a tree an earlier run warmed. It
+	// is what each mutant pays, measured alone, while a round runs Trees of
+	// them at once; fitShare leaves the dev pass half the deadline.
+	RoundCostRebuildRun = "rebuild-run"
+	// RoundCostProbe is half the concurrency probe: the baseline round in
+	// every tree, then the canary round. Where a tree's first run builds
+	// from scratch (Swift's .build) its baseline round is a cold build.
+	RoundCostProbe = "probe"
+)
 
 // fitsInDeadline is how many mutants the dev pass can grade inside
 // fitShare of the deadline at the measured round cost: rounds × trees.
@@ -172,6 +191,7 @@ func PlanShards(sigs []repoindex.Signature, rs RunSpec) ([]Shard, MutantBudget) 
 				}
 				b.Rule, b.BeforeFit, b.Total = BudgetRuleFitted, before, total
 				b.DeadlineMillis, b.RoundCostMillis, b.Trees = rs.Deadline.Milliseconds(), rs.MutantRoundCost.Milliseconds(), trees
+				b.RoundCostFrom = rs.MutantRoundCostFrom
 			}
 		case BudgetRuleExplicit:
 			seats := rs.MaxShards
@@ -184,6 +204,7 @@ func PlanShards(sigs []repoindex.Signature, rs RunSpec) ([]Shard, MutantBudget) 
 			if b.PerSeat*seats > capacity {
 				b.Exceeds = true
 				b.DeadlineMillis, b.RoundCostMillis, b.Trees = rs.Deadline.Milliseconds(), rs.MutantRoundCost.Milliseconds(), trees
+				b.RoundCostFrom = rs.MutantRoundCostFrom
 			}
 		}
 	}
@@ -342,19 +363,28 @@ func (b MutantBudget) String() string {
 	case BudgetRuleComplexity:
 		return fmt.Sprintf("%d budgeted by complexity (%d decision points; floor %d, ceiling %d)", b.Total, b.Complexity, b.Floor, b.Ceiling)
 	case BudgetRuleFitted:
-		return fmt.Sprintf("%d — complexity asked for %d (%d decision points), FITTED to the %s per-file timeout: a round of %d mutants measured %s on this file's tests",
-			b.Total, b.BeforeFit, b.Complexity, shortDuration(b.DeadlineMillis), b.Trees, shortDuration(b.RoundCostMillis))
+		return fmt.Sprintf("%d — complexity asked for %d (%d decision points), FITTED to the %s per-file timeout: %s",
+			b.Total, b.BeforeFit, b.Complexity, shortDuration(b.DeadlineMillis), b.roundCostClause())
 	case BudgetRuleExplicit:
 		s := fmt.Sprintf("%d — %d per seat, set by --n-mutants (complexity %d)", b.Total, b.PerSeat, b.Complexity)
 		if b.Exceeds {
-			s += fmt.Sprintf("; WILL NOT FIT the %s per-file timeout at the measured %s per round of %d — expect a timed-out verdict, or lower --n-mutants",
-				shortDuration(b.DeadlineMillis), shortDuration(b.RoundCostMillis), b.Trees)
+			s += fmt.Sprintf("; WILL NOT FIT the %s per-file timeout (%s) — expect a timed-out verdict, or lower --n-mutants",
+				shortDuration(b.DeadlineMillis), b.roundCostClause())
 		}
 		return s
 	case BudgetRuleDefault:
 		return fmt.Sprintf("%d — %d per seat, the default (no complexity evidence to derive from)", b.Total, b.PerSeat)
 	}
 	return ""
+}
+
+// roundCostClause says what the round cost was measured on: a rebuild run is
+// one run, so it is not called a round.
+func (b MutantBudget) roundCostClause() string {
+	if b.RoundCostFrom == RoundCostRebuildRun {
+		return fmt.Sprintf("a mutant's rebuild run measured %s on this file's tests, and %d run at once", shortDuration(b.RoundCostMillis), b.Trees)
+	}
+	return fmt.Sprintf("a round of %d mutants measured %s on this file's tests", b.Trees, shortDuration(b.RoundCostMillis))
 }
 
 // shortDuration renders milliseconds the way the timing line does (1m32s).

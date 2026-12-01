@@ -762,7 +762,15 @@ package reposcan
 // mutant's restored original ran the mutant's code, and a mutant written in
 // its original's second could be graded as the original. Behaviour bump; the
 // shape is unchanged.
-const VerdictGeneration = "65"
+// "66" (2026-11-30): on the workspace substrate a file's mutant budget is
+// fitted to its rebuild run (one mutant-shaped run in a warm tree) where one
+// was made, not to half the concurrency probe, which on Swift was half a
+// cold build: Runtime.swift on taplin/Lariat was fitted from 40 mutants to
+// 34 at "52 s a round" while its mutants took a median 7-8 s. A fitted file
+// can now plan more mutants, so its verdict can change for unchanged source.
+// MutantBudget gained RoundCostFrom, a field inside a type the Verdict holds,
+// which the shallow fingerprint below does not see. Behaviour bump.
+const VerdictGeneration = "66"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

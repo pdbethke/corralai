@@ -109,14 +109,19 @@ type RunSpec struct {
 
 	// MutantRoundCost is a MEASURED wall-clock cost of grading one round of
 	// mutants — Concurrency.Trees of them at once — on this file's own
-	// selected command: half the workspace probe's duration (the probe runs
-	// the baseline in every tree, then the canary, so two rounds). 0 when
-	// nothing measured it (a pool of one probes nothing; the jail substrate
-	// has no pool), and then PlanShards fits nothing. Deadline is the
-	// per-file --timeout the run must converge inside. Together they let
-	// PlanShards fit the budget to the clock — see MutantBudget.Fitted.
-	MutantRoundCost time.Duration
-	Deadline        time.Duration
+	// command, and MutantRoundCostFrom the run it was measured on: the
+	// workspace pool's rebuild run where one was made (RoundCostRebuildRun:
+	// one mutant-shaped run in a warm tree), else half the workspace probe
+	// (RoundCostProbe: the baseline in every tree, then the canary, so two
+	// rounds; on a language whose trees build from scratch, half a cold
+	// build). 0 when nothing measured it (a pool of one probes nothing; the
+	// jail substrate has no pool), and then PlanShards fits nothing.
+	// Deadline is the per-file --timeout the run must converge inside.
+	// Together they let PlanShards fit the budget to the clock — see
+	// MutantBudget.Fitted.
+	MutantRoundCost     time.Duration
+	MutantRoundCostFrom string
+	Deadline            time.Duration
 
 	// Prior is the paragraph the generator reads about edits earlier runs
 	// already tried on THIS EXACT VERSION of the file (internal/prior); ""

@@ -323,3 +323,29 @@ func TestExecuteArmsTheRebuildRunAfterAStableGreenBaseline(t *testing.T) {
 type fixedBaseline bool
 
 func (b fixedBaseline) RunBaseline() (bool, error) { return bool(b), nil }
+
+// The budget is fitted to what a mutant costs. Half the probe was that cost
+// only where a tree's first run is warm: on Swift each tree builds its
+// .build from scratch in the probe's baseline round, and the canary round
+// fails at compile, so half the probe was half a cold build. On taplin/Lariat
+// (2026-11-29) that said 52 s a round, mutants ran in a median 7-8 s, and
+// Runtime.swift's 40 mutants were fitted down to 34. The rebuild run is one
+// run of a mutant-shaped change in a warm tree: the cost each mutant pays.
+func TestTheBudgetIsFittedToTheRebuildRunNotTheColdProbe(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		d        *adequacy.Disclosure
+		want     time.Duration
+		wantFrom string
+	}{
+		{"a rebuild run was made", &adequacy.Disclosure{Trees: 2, ProbeDuration: 104 * time.Second, RebuildDuration: 9 * time.Second}, 9 * time.Second, advpool.RoundCostRebuildRun},
+		{"no rebuild run: half the probe", &adequacy.Disclosure{Trees: 2, ProbeDuration: 104 * time.Second}, 52 * time.Second, advpool.RoundCostProbe},
+		{"one tree: nothing is fitted", &adequacy.Disclosure{Trees: 1, RebuildDuration: 9 * time.Second}, 0, ""},
+		{"no pool", nil, 0, ""},
+	} {
+		got, from := mutantRoundCost(tc.d)
+		if got != tc.want || from != tc.wantFrom {
+			t.Errorf("%s: mutantRoundCost = %s, %q; want %s, %q", tc.name, got, from, tc.want, tc.wantFrom)
+		}
+	}
+}

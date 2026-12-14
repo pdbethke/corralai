@@ -48,12 +48,19 @@ func Retracted(entries []Entry) map[string]Entry {
 	// everything it voided comes back — and it reported the original entry
 	// as NOT retracted at odd depth >= 3. Caught by a second cold review of
 	// this package, 2026-09-08, on the fix for the first one.
+	byHash := make(map[string]Entry, len(entries))
+	for _, e := range entries {
+		byHash[e.Hash] = e
+	}
 	targeted := map[string]bool{} // named by an in-force retraction seen later in the chain
 	inForce := make([]Entry, 0, len(entries))
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
 		if e.Kind != KindRetract {
 			continue
+		}
+		if UnsignedRetractionRestores(e, byHash[e.Retracts]) {
+			continue // never in force: see UnsignedRetractionRestores
 		}
 		if targeted[e.Hash] {
 			continue // a later, in-force retraction retracted this one
@@ -67,6 +74,33 @@ func Retracted(entries []Entry) map[string]Entry {
 	}
 	return out
 }
+
+// UnsignedRetractionRestores reports whether retraction is an UNSIGNED
+// entry naming a SIGNED retraction or a SIGNED adjudication. Such a
+// retraction is never in force.
+//
+// An unsigned retraction is honoured elsewhere because it can only take a
+// number out of the record, and anyone may do that. Naming a retraction
+// brings the retracted entry back, and naming an adjudication brings back
+// the verdict it superseded: both put something INTO the record, on the
+// word of an entry nobody signed. With the root key given, Verify reported
+// no problem and Derive served the restored scan (CR-20261214-01).
+//
+// The rule lives here, in Retracted, so every reader of the record gets it
+// at once: Derive, ScanEntries, LiveEntries, the verdict cache, the prior.
+// In a ledger with no signed entries nothing outranks anything, and
+// retract, undo, redo works as before. "Signed" here is "carries a
+// signature": whether that signature checks is Verify's question, and
+// Derive hands this function only entries whose signatures did.
+func UnsignedRetractionRestores(retraction, target Entry) bool {
+	if retraction.Kind != KindRetract || entrySigned(retraction) || !entrySigned(target) {
+		return false
+	}
+	return target.Kind == KindRetract || target.Kind == KindAdjudication
+}
+
+// entrySigned reports whether e carries a signature of either kind.
+func entrySigned(e Entry) bool { return e.Signature != "" || len(e.Sigstore) > 0 }
 
 // ScanEntries is the record as a reader should see it: the scan entries,
 // in chain order, with retracted ones left out. Every reader of the record

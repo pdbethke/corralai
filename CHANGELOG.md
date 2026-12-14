@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **An unsigned retraction can no longer put anything back into a signed record.** An unsigned retraction is honoured because it can only take a number out. It was also honoured when it named a signed retraction, which brought the retracted scan back, or a signed adjudication, which brought back the verdict that one had superseded (a finding went from refuted to confirmed); `corral verify --ledger --pub` reported no problem. Such a retraction is now not in force for every reader of the record (the view, `scans`, the verdict cache, the prior, a push), and `verify` prints `NOT IN FORCE` beside it. Sign the retraction to make it count. A ledger with no signed entries is unchanged: retract, then undo, still works there.
+
 ## [v1.0.0-rc.37] — 2026-12-01
 
 ### Changed

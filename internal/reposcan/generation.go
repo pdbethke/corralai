@@ -778,7 +778,15 @@ package reposcan
 // refused as "not collected" (every ramsey/uuid file, CI run 46659684623).
 // Where the unit listing shows PHPUnit 9, a selection of several files now
 // runs as the whole command. Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "67"
+// "68" (2026-12-14): under an operator's --test-timeout no floor reaches a
+// mutant's cap, and over a shared run cache the unmutated code's re-probe is
+// a full cache hit, so a mutant that only ran out of time rebuilding was
+// confirmed as a kill ("reprobed": an equivalent mutant, a 7.6 s build, a
+// 2 s cap; CR-20261214-02). Such a timeout now fails the file's report, and
+// a repeat that times out the same way is unmeasured, so a cached verdict
+// can hold a kill this generation would not credit. Behaviour bump; the
+// shape is unchanged.
+const VerdictGeneration = "68"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

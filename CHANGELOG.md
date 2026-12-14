@@ -9,6 +9,16 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Changed
+
+- **One-time cache miss.** `reposcan.VerdictGeneration` is now 68 (rc.37 shipped 67): a cached verdict can hold a kill credited to a `--test-timeout` shorter than the mutant's rebuild (under Fixed), so every cached verdict is measured once more.
+
+### Fixed
+
+- **`--test-timeout` shorter than a mutant's rebuild no longer turns a slow rebuild into a kill.** A mutant whose run times out is a kill only if the unmutated code, re-run under the same budget, passes. Where a jailed run shares a build cache (Go, cargo, jest), that re-run is a full cache hit and finishes in any budget, while the mutant must rebuild what it changed. A derived cap is floored at three times the run that filled the cache; a cap you set yourself is not, so under a 2 s `--test-timeout` an equivalent mutant of a package that builds in 7.6 s was recorded as killed (`reprobed`). Such a timeout now fails the file's report, saying nothing is inferred and the smallest `--test-timeout` that would be judged, as the same run already did with no cache; a kill whose confirming repeat times out the same way is unmeasured. Not changed: `--substrate workspace` under `--test-timeout` makes no rebuild run, so the same question there is still answered by the unmutated code.
+
 ## [v1.0.0-rc.37] — 2026-12-01
 
 ### Changed

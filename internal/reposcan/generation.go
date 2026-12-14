@@ -778,7 +778,14 @@ package reposcan
 // refused as "not collected" (every ramsey/uuid file, CI run 46659684623).
 // Where the unit listing shows PHPUnit 9, a selection of several files now
 // runs as the whole command. Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "67"
+// "68" (2026-12-14): a pytest command with a long option corral does not
+// know followed by a word naming a path in the repository (`--envfile
+// .env.test tests`) had that word stripped as a collection target, so the
+// first selected node id became the option's value and never ran: a mutant
+// the suite kills was graded a survivor, with both tests recorded as
+// selected (CR-20261214-03). The selection is now refused and such a file is
+// graded by the whole command. Behaviour bump; the shape is unchanged.
+const VerdictGeneration = "68"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

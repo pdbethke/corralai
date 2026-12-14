@@ -581,3 +581,45 @@ func TestPythonEvidenceAgreesWithIndex(t *testing.T) {
 		}
 	}
 }
+
+// CR-20261214-03. A word after a long option corral does not know may be
+// that option's value. Where the word also names a path in the repository,
+// stripping it as a collection target hands the first selected node id to
+// the option instead (`--envfile pkg tests` became `--envfile <node id>`):
+// that test never ran, a mutant the suite kills was graded a survivor, and
+// the record listed both tests as selected. The kill-confirmation door has
+// always refused this shape (pyKillerCmd); the selection door now does too,
+// and the file is graded by the whole command.
+func TestPythonSelectRefusesAnUnknownOptionWhoseNextWordIsAPath(t *testing.T) {
+	fixture, err := filepath.Abs(filepath.Join("..", "lang", "testdata", "pycov-fixture"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pySelect(t, recordedPyEvidence(t), fixture, "pkg/calc.py", "tests/test_calc.py",
+		[]string{"python3", "-m", "pytest", "-q", "--envfile", "pkg", "tests"})
+	if err == nil || !strings.Contains(err.Error(), "--envfile") || !strings.Contains(err.Error(), "whole") {
+		t.Fatalf("err = %v; want the selection refused, naming --envfile and the whole-command fallback", err)
+	}
+
+	// A long flag pytest itself defines as taking no value is not a guess:
+	// the directory after it is a target, and the run still narrows.
+	sel, err := pySelect(t, recordedPyEvidence(t), fixture, "pkg/calc.py", "tests/test_calc.py",
+		[]string{"pytest", "--strict-markers", "tests/"})
+	if err != nil {
+		t.Fatalf("--strict-markers tests/: %v", err)
+	}
+	if want := []string{"pytest", "--strict-markers"}; !reflect.DeepEqual(sel.Base, want) {
+		t.Errorf("Base = %v, want %v", sel.Base, want)
+	}
+
+	// An unknown option whose next word is no path is left as it was: the
+	// word stays where it is, so nothing is handed to the option.
+	sel, err = pySelect(t, recordedPyEvidence(t), fixture, "pkg/calc.py", "tests/test_calc.py",
+		[]string{"pytest", "--plugin-opt", "value", "tests/"})
+	if err != nil {
+		t.Fatalf("--plugin-opt value tests/: %v", err)
+	}
+	if want := []string{"pytest", "--plugin-opt", "value"}; !reflect.DeepEqual(sel.Base, want) {
+		t.Errorf("Base = %v, want %v", sel.Base, want)
+	}
+}

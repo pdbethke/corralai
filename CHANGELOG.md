@@ -9,6 +9,16 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Changed
+
+- **One-time cache miss.** `reposcan.VerdictGeneration` is now 68 (rc.37 shipped 67): a Python file's cached verdict can hold survivors that a selected test would have killed had it run (under Fixed), so every cached verdict is measured once more.
+
+### Fixed
+
+- **pytest: a selected test is no longer swallowed by a plugin option's value.** To run only the tests that execute a file, corral removes the paths your command collects and appends the selected tests. A word after a long option corral does not know was treated as a path to collect whenever it named something in the repository, so `pytest -q --envfile .env.test tests` ran as `pytest -q --envfile <first selected test> <second selected test>`: the first test became the option's value and never ran. On pytest 9.1.1 a mutant the suite kills was graded a survivor, and the row listed both tests as selected. corral cannot tell whether such a word is the option's value or a path, so it now narrows nothing for that command: the file is graded by your whole command and its row says why. Writing the option as `--envfile=.env.test` keeps per-test selection. Fourteen long flags pytest and pytest-cov define as taking no value (`--strict-markers`, `--disable-warnings`, `--no-cov` and others) are known, so `pytest --strict-markers tests` narrows as before, and the single-test run that confirms a kill now accepts them too.
+
 ## [v1.0.0-rc.37] — 2026-12-01
 
 ### Changed

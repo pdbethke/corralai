@@ -24,6 +24,7 @@ history of any release, `git log v0.3.4..v0.3.5`.
 
 ### Security
 
+- **The audited suite no longer sees corral's other credentials.** On `--substrate workspace`, which is every GitHub Action run, only the model vendors' API keys were removed from the suite's environment. The agent CLIs' logins (`CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY`, `COPILOT_GITHUB_TOKEN`, `ANTHROPIC_AUTH_TOKEN`), corral's signing keys and a gateway key named by a registry's `key_env` were left in, and on the Action **every key was**, under its input's name (`ANTHROPIC_KEY_IN`, `MODEL_KEY` and so on). The pytest check that runs before an audit, which loads the project's `conftest.py`, had the model keys too. All are removed now. If you ran the Action on code you do not trust, rotate the keys you gave it. New: `CORRALAI_CREDENTIAL_VARS` names further variables to remove. This does not make the workspace substrate a boundary; `SECURITY.md` says what remains (CR-20261214-07).
 - **Go 1.27.5, golang.org/x/net 0.64.0 and klauspost/compress 1.20.2.** `govulncheck` reports six advisories in Go 1.27.4's standard library that corral's code reaches (GO-2026-7037, -7038, -7039, -7049, -7051 and -7052, in `net/http`, `encoding/json` and `mime/multipart`), two of them also in x/net 0.63.0; these releases fix them. compress 1.20.2 fixes a panic in its zstd decoder on a malformed frame. Building corral from source now needs Go 1.27.5; a Go from 1.21 on downloads it by itself unless `GOTOOLCHAIN=local` is set.
 
 ## [v1.0.0-rc.37] — 2026-12-01

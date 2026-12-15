@@ -62,6 +62,11 @@ present but malformed. Model keys are removed from the environment of your tests
 and of everything else corral runs to grade them; an agent seat's CLI is the
 exception (below).
 
+If one of your own agent seats reads its key from a variable corral does not know,
+name it in `CORRALAI_CREDENTIAL_VARS` (comma-separated names, never values) and it
+is removed too. A registry entry's `key_env` is removed without being listed, and
+the Action lists its `model-key-env` for you.
+
 ## Agent seats (subscriptions)
 
 Any seat can be a coding-agent CLI instead of an API model: `claude-code` and

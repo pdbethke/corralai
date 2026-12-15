@@ -16,6 +16,7 @@ import (
 
 	"github.com/pdbethke/corralai/internal/advpool"
 	"github.com/pdbethke/corralai/internal/agentbackend"
+	"github.com/pdbethke/corralai/internal/creds"
 	"github.com/pdbethke/corralai/internal/modelcatalog"
 	"github.com/pdbethke/corralai/internal/models"
 )
@@ -178,6 +179,9 @@ func resolveSeatsListed(ctx context.Context, cmdName, repoRoot string, seats []s
 	if err != nil {
 		return nil, err
 	}
+	// Every gateway key the registry names, seated on this run or not: the
+	// audited suite must see none of them (sandbox.ScrubbedEnviron).
+	creds.Declare(reg.KeyEnvs()...)
 	if reg.Len() == 0 && models.RepoLocalIgnored() && models.RepoLocalExists(repoRoot) {
 		// Said once, so a workflow that relied on the checkout's own
 		// registry learns why its aliases are now concrete names.

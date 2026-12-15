@@ -102,6 +102,11 @@ An absent result means not checked; even a pass is not a flakiness guarantee.
   an age-encrypted file; `set` reads stdin, never argv). They are removed from the
   environment of the code corral runs: your suite in the jail or on the workspace substrate,
   and review's reproduction scripts.
+  So are the agent CLIs' logins, corral's signing keys, and every variable a model registry's
+  `key_env` or `CORRALAI_CREDENTIAL_VARS` names. **On the workspace substrate that is hygiene,
+  not a boundary:** the suite runs as the same OS user as corral, so on Linux code that goes
+  looking can read corral's own environment from `/proc`. Audit code you do not trust in the
+  jail, and give a runner only keys you can afford that code to read.
 - **An agent seat is the exception.** Any seat can be a coding-agent CLI (`claude-code`,
   `codex`, or one you define as `CORRALAI_AGENT_<NAME>`), and that CLI inherits corral's whole
   environment, because it needs `PATH`, `HOME` and its own login variables. So a vendor API key

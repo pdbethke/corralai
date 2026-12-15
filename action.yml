@@ -332,6 +332,10 @@ runs:
             exit 1
           fi
           declare_key "$key_env" "$MODEL_KEY"
+          # The variable's name is the workflow's choice, so corral cannot know
+          # it holds a credential unless told: this keeps it out of the audited
+          # suite's environment.
+          export CORRALAI_CREDENTIAL_VARS="${CORRALAI_CREDENTIAL_VARS:+$CORRALAI_CREDENTIAL_VARS,}$key_env"
         fi
 
         # Only non-empty keys are exported. Exporting an empty value would
@@ -342,6 +346,11 @@ runs:
           export "${declared_names[$i]}=${declared_values[$i]}"
           i=$((i + 1))
         done
+        # The inputs' own copies go now. Every child of this step inherits its
+        # environment, and corral removes keys from the audited suite's by the
+        # names it reads them under, not by these: left set, each key reached
+        # the project's tests as ANTHROPIC_KEY_IN, MODEL_KEY and so on.
+        unset ANTHROPIC_KEY_IN GEMINI_KEY_IN OPENAI_KEY_IN CLAUDE_CODE_OAUTH_TOKEN_IN CODEX_API_KEY_IN MODEL_KEY
 
         base="$DIFF_BASE"
         if [ -z "$base" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then

@@ -444,19 +444,8 @@ func FetchEnv() []string {
 	return append(env, fetchPins...)
 }
 
-// ScrubbedEnviron is the host environment WITHOUT corral's own secrets or the
-// operator's desktop session (DesktopSession): every
-// provider key it knows by name (creds.CanonicalNames, which includes
-// GOOGLE_API_KEY via creds.Providers, plus the MotherDuck token) is dropped; everything else — PATH, HOME, GOPATH,
-// GOFLAGS, a venv, CI variables — is kept, because the audited suite needs
-// its environment to run. This is what the WORKSPACE substrate hands the
-// project's test command. The jail hands MinimalEnv; the workspace runner
-// used to hand os.Environ() whole, and on a runner that exports
-// ANTHROPIC_API_KEY/GEMINI_API_KEY for corral's own seats, a PR editing
-// `package.json`'s "test" script, a Rakefile or a phpunit bootstrap could
-// print them. Reproduced by the sixth review with `env | grep _API_KEY`.
 // CorralOwnSecrets are the credential env vars corral itself sets or reads
-// that creds.CanonicalNames does not name. One list, because the drop set
+// that creds.IsCorralCredential's rules would not all catch. One list, because the drop set
 // below was an enumeration and CORRAL_TOKEN — the BEARER TOKEN the agent
 // launcher injects (cmd/corral-agent/launcher.go) — was not in it: the
 // provider keys were scrubbed after an earlier review reproduced them with
@@ -504,8 +493,8 @@ var DesktopSession = []string{
 //
 // Corral's own signer reads them from corral's OWN process environment.
 // Every child the audit starts is built without them: ScrubbedEnviron (the
-// workspace runner), WithoutCIIdentity (the doors that otherwise inherit the
-// environment whole: agent seats, the Python preflight probe, `corral
+// workspace runner and the Python preflight probe), WithoutCIIdentity (the
+// doors that otherwise inherit the environment whole: agent seats, `corral
 // certify -- <cmd>`), and the jail's allow-lists, which never carried them.
 // Found by the whole-branch review of keyless signing, 2026-10-22.
 var CIIdentityTokens = []string{
@@ -537,6 +526,17 @@ func WithoutCIIdentity(env []string) []string {
 	return out
 }
 
+// ScrubbedEnviron is the host environment WITHOUT corral's own secrets or the
+// operator's desktop session (DesktopSession): every credential corral uses
+// (creds.IsCorralCredential, CorralOwnSecrets, CIIdentityTokens) is dropped;
+// everything else — PATH, HOME, GOPATH,
+// GOFLAGS, a venv, CI variables — is kept, because the audited suite needs
+// its environment to run. This is what the WORKSPACE substrate hands the
+// project's test command. The jail hands MinimalEnv; the workspace runner
+// used to hand os.Environ() whole, and on a runner that exports
+// ANTHROPIC_API_KEY/GEMINI_API_KEY for corral's own seats, a PR editing
+// `package.json`'s "test" script, a Rakefile or a phpunit bootstrap could
+// print them. Reproduced by the sixth review with `env | grep _API_KEY`.
 func ScrubbedEnviron() []string {
 	drop := map[string]bool{}
 	for _, n := range CorralOwnSecrets {
@@ -548,13 +548,10 @@ func ScrubbedEnviron() []string {
 	for _, n := range DesktopSession {
 		drop[n] = true
 	}
-	for _, n := range creds.CanonicalNames {
-		drop[n] = true
-	}
 	var out []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if drop[k] {
+		if drop[k] || creds.IsCorralCredential(k) {
 			continue
 		}
 		out = append(out, kv)

@@ -203,6 +203,22 @@ func (r *Registry) Aliases() []string {
 	return out
 }
 
+// KeyEnvs lists the variables the declared gateways read their keys from, so a
+// caller can keep them out of the audited code's environment.
+func (r *Registry) KeyEnvs() []string {
+	if r == nil {
+		return nil
+	}
+	var out []string
+	for _, e := range r.entries {
+		if e.KeyEnv != "" {
+			out = append(out, e.KeyEnv)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // UnknownAliasErr is the refusal for a value that LOOKS like it was meant to be
 // an alias but is not declared. Callers use it only where a concrete model name
 // is impossible; the seat flags themselves fall through to the concrete-name

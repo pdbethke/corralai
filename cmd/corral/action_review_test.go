@@ -7,9 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/pdbethke/corralai/internal/creds"
 )
 
 // reviewInvocations runs the Run step with a stub corral that appends every
@@ -213,5 +216,52 @@ func TestActionFailsTheStepOnAnInterruptedRun(t *testing.T) {
 	_, out2, err := reviewInvocations(t, t.TempDir(), "REVIEWER_MODEL=gemini-3.6-flash", "REVIEW_SCOPE=pkg", "STUB_REVIEW_EXIT=130")
 	if !errors.As(err, &ee) || ee.ExitCode() != 130 {
 		t.Fatalf("an interrupted review must fail the step with 130, got %v\n%s", err, out2)
+	}
+}
+
+// Each key input reaches the step under a second name (ANTHROPIC_KEY_IN,
+// MODEL_KEY, …). corral's children inherit the step's environment, and the
+// suite's scrub knows the names corral reads, not these, so the step must drop
+// them once the keys are exported (CR-20261214-07). Derived from action.yml:
+// every step variable fed by an input whose name says key or token.
+func TestActionLeavesNoSecondCopyOfAKeyInTheEnvironment(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "action.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStep := findStepContaining(t, loadActionYAML(t), "certify --repo")
+	var copies []string
+	for _, m := range regexp.MustCompile(`(?m)^\s+(\w+): \$\{\{ inputs\.([\w-]*(?:key|token)[\w-]*) \}\}$`).FindAllStringSubmatch(string(b), -1) {
+		// motherduck_token is the name corral reads, scrubbed by name;
+		// max-tokens and model-key-env hold no secret.
+		if m[2] == "max-tokens" || m[2] == "model-key-env" || m[1] == "motherduck_token" {
+			continue
+		}
+		copies = append(copies, m[1])
+	}
+	if len(copies) < 6 {
+		t.Fatalf("found only %v; the pattern no longer reads action.yml", copies)
+	}
+	tmp := t.TempDir()
+	extra := []string{"MODEL_KEY_ENV=ACME_GATEWAY_PASS"}
+	for _, n := range copies {
+		extra = append(extra, n+"=zz-"+n)
+	}
+	envLog := filepath.Join(tmp, "env.log")
+	out, runErr, _ := runRunCorralStepWithStub(t, runStep, tmp, "true", "env > \""+envLog+"\"\n", extra...)
+	if runErr != nil {
+		t.Fatalf("step failed: %v\n%s", runErr, out)
+	}
+	got, _ := os.ReadFile(envLog)
+	env := "\n" + string(got)
+	for _, n := range copies {
+		if strings.Contains(env, "\n"+n+"=") {
+			t.Errorf("corral was started with %s still set: a second copy of a key, under a name the suite's scrub does not know", n)
+		}
+	}
+	for _, want := range []string{"\nANTHROPIC_API_KEY=zz-ANTHROPIC_KEY_IN\n", "\nACME_GATEWAY_PASS=zz-MODEL_KEY\n", "\n" + creds.DeclaredVarsEnv + "=ACME_GATEWAY_PASS\n"} {
+		if !strings.Contains(env, want) {
+			t.Errorf("corral was started without %q", strings.TrimSpace(want))
+		}
 	}
 }

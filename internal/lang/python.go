@@ -402,8 +402,9 @@ func (pyPlugin) Preflight(repoRoot string, testCmd []string) error {
 	// group promptly the moment ctx expires.
 	sandbox.GuardProcess(probeCmd)
 	// The operator's interpreter, in the repository: pytest loads its
-	// conftest.py even for --version. Never with the run's CI identity.
-	probeCmd.Env = sandbox.WithoutCIIdentity(nil)
+	// conftest.py even for --version. That is the audited project's code, so
+	// it gets the suite's environment and none of corral's credentials.
+	probeCmd.Env = sandbox.ScrubbedEnviron()
 	if out, err := probeCmd.CombinedOutput(); err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("lang: python plugin preflight — pytest importability probe via %q did not finish within %s: %v",
@@ -434,7 +435,7 @@ func pyPreflightStockDefault() error {
 	// GuardProcess: see the identical comment in Preflight above.
 	stockCmd := exec.CommandContext(ctx, bin, "-m", "pytest", "--version")
 	sandbox.GuardProcess(stockCmd)
-	stockCmd.Env = sandbox.WithoutCIIdentity(nil)
+	stockCmd.Env = sandbox.ScrubbedEnviron() // as the probe in Preflight
 	if out, err := stockCmd.CombinedOutput(); err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("lang: python plugin preflight — pytest importability probe did not finish within %s: %v", preflightProbeTimeout, ctx.Err())

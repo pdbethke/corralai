@@ -11,9 +11,14 @@ history of any release, `git log v0.3.4..v0.3.5`.
 
 ## [Unreleased]
 
+### Changed
+
+- **One-time cache miss.** `reposcan.VerdictGeneration` is now 68 (rc.37 shipped 67): a cached verdict can hold a kill credited to a `--test-timeout` shorter than the mutant's rebuild (under Fixed), so every cached verdict is measured once more.
+
 ### Fixed
 
 - **An unsigned retraction can no longer put anything back into a signed record.** An unsigned retraction is honoured because it can only take a number out. It was also honoured when it named a signed retraction, which brought the retracted scan back, or a signed adjudication, which brought back the verdict that one had superseded (a finding went from refuted to confirmed); `corral verify --ledger --pub` reported no problem. Such a retraction is now not in force for every reader of the record (the view, `scans`, the verdict cache, the prior, a push), and `verify` prints `NOT IN FORCE` beside it. Sign the retraction to make it count. A ledger with no signed entries is unchanged: retract, then undo, still works there.
+- **`--test-timeout` shorter than a mutant's rebuild no longer turns a slow rebuild into a kill.** A mutant whose run times out is a kill only if the unmutated code, re-run under the same budget, passes. Where a jailed run shares a build cache (Go, cargo, jest), that re-run is a full cache hit and finishes in any budget, while the mutant must rebuild what it changed. A derived cap is floored at three times the run that filled the cache; a cap you set yourself is not, so under a 2 s `--test-timeout` an equivalent mutant of a package that builds in 7.6 s was recorded as killed (`reprobed`). Such a timeout now fails the file's report, saying nothing is inferred and the smallest `--test-timeout` that would be judged, as the same run already did with no cache; a kill whose confirming repeat times out the same way is unmeasured. Not changed: `--substrate workspace` under `--test-timeout` makes no rebuild run, so the same question there is still answered by the unmutated code.
 
 ### Security
 

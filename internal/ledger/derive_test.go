@@ -485,3 +485,93 @@ func TestDeriveCarriesSignerAndNote(t *testing.T) {
 		t.Fatalf("no note carried from a ledger whose checks carry notes: %+v", d.Entries)
 	}
 }
+
+// CR-20261214-01. An unsigned retraction is honoured because it can only
+// remove a number. That stops being true when what it names is a signed
+// retraction (the retracted scan comes back) or a signed adjudication (the
+// verdict it superseded comes back), so against those it is not in force,
+// through Derive and through the rules the CLI reads the record with.
+func TestAnUnsignedRetractionCannotUndoASignedRetraction(t *testing.T) {
+	root := key(0x44)
+	rs := signerFor(root)
+	pub := root.Public().(ed25519.PublicKey)
+	dir := t.TempDir()
+	pushScan(t, dir, 1, 1, rs)
+	es := readBytes(t, dir)
+	if _, err := auditpush.WriteRetraction(dir, es[0].Hash, "this run was wrong", rs); err != nil {
+		t.Fatal(err)
+	}
+	es = readBytes(t, dir)
+	auditpush.SetLedgerSigner(nil)
+	if _, err := auditpush.WriteRetraction(dir, es[1].Hash, "undo", nil); err != nil {
+		t.Fatal(err)
+	}
+	d, err := ledger.Derive(rawDir(t, dir), ledger.Trust{RootPub: pub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Problem != "" || len(d.Scans) != 0 {
+		t.Fatalf("an unsigned retraction brought a signed-retracted scan back: problem=%q scans=%d", d.Problem, len(d.Scans))
+	}
+	es = readBytes(t, dir)
+	if n := len(ledger.ScanEntries(es)); n != 0 {
+		t.Fatalf("ScanEntries serves %d scans; the signed retraction still stands", n)
+	}
+	checks := ledger.Verify(es, ledger.Trust{RootPub: pub})
+	if note := checks[2].Note; !strings.Contains(note, "NOT IN FORCE") {
+		t.Fatalf("verify does not say the unsigned retraction is not in force: note=%q", note)
+	}
+}
+
+func TestAnUnsignedRetractionCannotRestoreASupersededVerdict(t *testing.T) {
+	root := key(0x45)
+	rs := signerFor(root)
+	pub := root.Public().(ed25519.PublicKey)
+	dir := t.TempDir()
+	if _, err := auditpush.WriteReview(dir, review.Review{
+		Repo: "o/r", Commit: "deadbeef", Scope: "x", ReviewerModel: "m",
+		Findings: []review.Finding{{ID: "R1", Claim: "c", Declared: "HYPOTHESIS", Tier: "HYPOTHESIS"}},
+		Sound:    []string{"a", "b", "c"},
+	}, rs); err != nil {
+		t.Fatal(err)
+	}
+	ref := readBytes(t, dir)[0].Hash + "#R1"
+	if _, err := auditpush.WriteAdjudication(dir, ref, ledger.VerdictConfirmed, "p", "looked real", rs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auditpush.WriteAdjudication(dir, ref, ledger.VerdictRefuted, "p", "on reflection, not real", rs); err != nil {
+		t.Fatal(err)
+	}
+	es := readBytes(t, dir)
+	if _, err := auditpush.WriteRetraction(dir, es[2].Hash, "x", nil); err != nil {
+		t.Fatal(err)
+	}
+	d, err := ledger.Derive(rawDir(t, dir), ledger.Trust{RootPub: pub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Adjudications[ref].Verdict; d.Problem != "" || got != ledger.VerdictRefuted {
+		t.Fatalf("verdict = %q (problem %q); the signed refutation still stands", got, d.Problem)
+	}
+	if got := ledger.Adjudications(ledger.LiveEntries(readBytes(t, dir)))[ref].Verdict; got != ledger.VerdictRefuted {
+		t.Fatalf("LiveEntries verdict = %q; the signed refutation still stands", got)
+	}
+}
+
+// An all-unsigned ledger keeps retract, undo: no key was configured, so no
+// entry outranks another.
+func TestAnUnsignedLedgerStillUndoesARetraction(t *testing.T) {
+	dir := t.TempDir()
+	pushScan(t, dir, 1, 1, nil)
+	es := readBytes(t, dir)
+	if _, err := auditpush.WriteRetraction(dir, es[0].Hash, "bad", nil); err != nil {
+		t.Fatal(err)
+	}
+	es = readBytes(t, dir)
+	if _, err := auditpush.WriteRetraction(dir, es[1].Hash, "undo", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(ledger.ScanEntries(readBytes(t, dir))); n != 1 {
+		t.Fatalf("ScanEntries serves %d scans, want the un-retracted one", n)
+	}
+}

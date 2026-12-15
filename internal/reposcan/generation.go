@@ -778,14 +778,22 @@ package reposcan
 // refused as "not collected" (every ramsey/uuid file, CI run 46659684623).
 // Where the unit listing shows PHPUnit 9, a selection of several files now
 // runs as the whole command. Behaviour bump; the shape is unchanged.
-// "68" (2026-12-14): a pytest command with a long option corral does not
+// "68" (2026-12-14): under an operator's --test-timeout no floor reaches a
+// mutant's cap, and over a shared run cache the unmutated code's re-probe is
+// a full cache hit, so a mutant that only ran out of time rebuilding was
+// confirmed as a kill ("reprobed": an equivalent mutant, a 7.6 s build, a
+// 2 s cap; CR-20261214-02). Such a timeout now fails the file's report, and
+// a repeat that times out the same way is unmeasured, so a cached verdict
+// can hold a kill this generation would not credit. Behaviour bump; the
+// shape is unchanged.
+// "69" (2026-12-14): a pytest command with a long option corral does not
 // know followed by a word naming a path in the repository (`--envfile
 // .env.test tests`) had that word stripped as a collection target, so the
 // first selected node id became the option's value and never ran: a mutant
 // the suite kills was graded a survivor, with both tests recorded as
 // selected (CR-20261214-03). The selection is now refused and such a file is
 // graded by the whole command. Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "68"
+const VerdictGeneration = "69"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

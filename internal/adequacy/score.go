@@ -1147,6 +1147,33 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 			reprobeCode, reprobeWhat = probed, "the compliant baseline's rebuild probe"
 		}
 	}
+	// cachedReprobeProvesNothing reports whether a timeout under budget
+	// cannot be judged by re-running reprobeCode, and the warm duration that
+	// says so. It is true when all three hold:
+	//
+	//   - the jail reports a warm duration, so an unmutated run skips build
+	//     work a mutant pays (a frozen run over a warmed cache is a full
+	//     hit);
+	//   - no rebuild probe was made, so the re-probe IS that cheap run;
+	//   - the operator set the cap (--test-timeout), so no floor reached it,
+	//     and it is below the floor a derived cap gets from that same warm
+	//     duration.
+	//
+	// The re-probe then finishes in any budget and says nothing about
+	// whether the box could have finished the mutant's rebuild: an
+	// equivalent mutant of a package that builds in 7.6 s was recorded as
+	// killed under a 2 s cap, where the same Score on a jail with no cache
+	// said nothing is inferred (CR-20261214-02). Both doors that judge a
+	// timeout by a re-probe ask this, the first run's and the repeat's. A
+	// derived cap is never asked: it is floored at this multiple already,
+	// and the ceiling that can bring it below is not the operator's choice.
+	cachedReprobeProvesNothing := func(budget time.Duration) (time.Duration, bool) {
+		if CapFloorApplies(cfg.mutantTimeout) || reprobeCode != compliantCode || wj == nil {
+			return 0, false
+		}
+		warm := wj.WarmDuration()
+		return warm, warm > 0 && budget < warm*mutantTimeoutMultiple
+	}
 	perMutant := cfg.mutantTimeout
 	if CapFloorApplies(cfg.mutantTimeout) {
 		perMutant = clamp(baseDur)
@@ -1641,6 +1668,10 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 				//
 				// AND PAYING THE MUTANT'S REBUILD (rebuildReprobe above).
 				reCode, reWhat := reprobeCode, reprobeWhat
+				if warm, nothing := cachedReprobeProvesNothing(mutantCap); nothing {
+					outcomes[i] = outcome{err: fmt.Errorf("mutant %s: run timed out under --test-timeout %s, and the unmutated code's re-run cannot confirm that as a kill: it reads a cache the mutant must rebuild (the run that filled it took %s), so it would finish in a budget no rebuild fits — nothing is inferred from this mutant; give --test-timeout at least %s, or leave it out and the cap is derived", m.ID, mutantCap, warm.Round(time.Millisecond), (warm*mutantTimeoutMultiple + time.Second - 1).Truncate(time.Second))}
+					return
+				}
 				bctx, bcancel := context.WithTimeout(withStopAt(ctx, gradeStop), mutantCap)
 				bpassed, berr := runCmd(bctx, reCode, gradeCmd)
 				bcancel()
@@ -1770,6 +1801,13 @@ func Score(ctx context.Context, j Jail, base map[string]string, codePath, compli
 		againCode := compliantCode
 		if mto {
 			againCode = reprobeCode
+			if warm, nothing := cachedReprobeProvesNothing(budget); nothing {
+				o.killed = false
+				g.KilledBy = ""
+				o.unmeasured = true
+				o.unmeasuredReason = fmt.Sprintf("kill not confirmed: the mutant's repeat ran out of --test-timeout %s, and the unmutated code's re-run cannot say the box would have finished it: it reads a cache the mutant must rebuild (the run that filled it took %s); give --test-timeout at least %s, or leave it out (command: %s)", budget, warm.Round(time.Millisecond), (warm*mutantTimeoutMultiple + time.Second - 1).Truncate(time.Second), ShellJoin(o.gradeCmd))
+				return nil
+			}
 		}
 		cp, cto, err := confirmRun(againCode, o.gradeCmd, o.gradeStop, budget)
 		if err != nil {

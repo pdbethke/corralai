@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Security
+
+- **Go 1.27.5, golang.org/x/net 0.64.0 and klauspost/compress 1.20.2.** `govulncheck` reports six advisories in Go 1.27.4's standard library that corral's code reaches (GO-2026-7037, -7038, -7039, -7049, -7051 and -7052, in `net/http`, `encoding/json` and `mime/multipart`), two of them also in x/net 0.63.0; these releases fix them. compress 1.20.2 fixes a panic in its zstd decoder on a malformed frame. Building corral from source now needs Go 1.27.5; a Go from 1.21 on downloads it by itself unless `GOTOOLCHAIN=local` is set.
+
 ## [v1.0.0-rc.37] — 2026-12-01
 
 ### Changed

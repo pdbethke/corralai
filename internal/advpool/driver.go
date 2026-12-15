@@ -3691,10 +3691,12 @@ func (d *Driver) criticTestCommand(ctx context.Context, run *runState, f queue.F
 	p := langFor(run.rs)
 	inv := run.rs.inv()
 	if !golang.ResolvesByList(p, inv) {
-		if cmd, ok := golang.SingleTestCmd(p, inv, f.TestFile, f.TestSelector); ok {
-			return strings.Join(cmd, " "), ""
+		// The paired test file is the one file the critic was shown, so it is
+		// where the test is; f.TestFile can be the model's own words.
+		if cmd, ok := golang.SingleTestCmd(p, inv, run.rs.DevTestPath, f.TestSelector); ok {
+			return adequacy.ShellJoin(cmd), ""
 		}
-		return "", "this language has no command that runs one test"
+		return "", "no command that runs the one test can be built from the test command"
 	}
 	if !run.criticListTried {
 		run.criticListTried = true

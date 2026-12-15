@@ -793,7 +793,14 @@ package reposcan
 // the suite kills was graded a survivor, with both tests recorded as
 // selected (CR-20261214-03). The selection is now refused and such a file is
 // graded by the whole command. Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "69"
+// "70" (2026-12-15): the check of a Go critic's "this test can never fail"
+// claim ran `go test -run ^Name$ ./...`, so another package's test of that
+// name could kill a mutant and refute a true claim; it also dropped the
+// operator's -tags. It now runs in the paired test's package under the
+// operator's options, and --matrix lists and runs that package only
+// (CR-20261214-04). A file's refuted and standing claims can change for
+// unchanged source. Behaviour bump; the shape is unchanged.
+const VerdictGeneration = "70"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

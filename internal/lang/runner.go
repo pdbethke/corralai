@@ -296,10 +296,6 @@ func goTestCmd(argv []string) bool {
 	return len(argv) >= 2 && isGoBinary(argv[0]) && argv[1] == "test"
 }
 
-func goListCmd(_ []string, testPath string) ([]string, bool) { return goListTestsCmd(testPath) }
-func goSingleCmd(_ []string, testPath, id string) ([]string, bool) {
-	return goSingleTestCmd(testPath, id)
-}
 func pyListCmd(_ []string, testPath string) ([]string, bool) { return pyListTestsCmd(testPath) }
 func pySingleCmd(_ []string, testPath, id string) ([]string, bool) {
 	return pySingleTestCmd(testPath, id)
@@ -329,7 +325,7 @@ var runners = []Runner{
 		Name: "go test", ID: "go-test", Languages: []string{"go"}, Default: true, Detect: goTestCmd,
 		At: goTestAt, OptionsEnd: goTestOptionsEnd,
 		FailFast: []string{"-failfast"},
-		ListCmd:  goListCmd, ParseList: goParseTestList, SingleCmd: goSingleCmd,
+		ListCmd:  goListTestsCmd, ParseList: goParseTestList, SingleCmd: goSingleTestCmd,
 		FirstFailure: goFirstFailure, FailedTests: goFailedTests, DeselectCmd: goDeselectCmd, KillerCmd: goKillerCmd,
 		ListUnits: goTestListUnits, ParseUnits: goParseUnits, UnitCmd: oneUnit(goTestUnitsCmd),
 		UnitsCmd: goTestUnitsCmd, UnitForFile: goUnitForFile, UnitNoun: "packages",
@@ -338,7 +334,7 @@ var runners = []Runner{
 	},
 	{
 		Name: "gotestsum", ID: "gotestsum", Languages: []string{"go"}, Words: []string{"gotestsum"},
-		ListCmd: goListCmd, ParseList: goParseTestList, SingleCmd: goSingleCmd,
+		ListCmd: goListTestsCmd, ParseList: goParseTestList, SingleCmd: goSingleTestCmd,
 		FirstFailure: goFirstFailure,
 		ListUnits:    gotestsumListUnits, ParseUnits: goParseUnits, UnitCmd: oneUnit(gotestsumUnitsCmd),
 		UnitsCmd: gotestsumUnitsCmd, UnitForFile: goUnitForFile, UnitNoun: "packages",

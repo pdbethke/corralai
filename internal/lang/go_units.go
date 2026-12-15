@@ -94,22 +94,33 @@ func goTestArgsRefusing(args []string, refused map[string]bool) (opts, patterns 
 // that change which files a package holds. With no pattern, go list, like
 // go test, means the package in the working directory.
 func goListUnitsCmd(goBin string, opts, patterns []string) []string {
-	cmd := []string{goBin, "list"}
-	for i := 0; i < len(opts); i++ {
-		name, _, hasEq := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(opts[i], "-"), "-"), "=")
-		value, _ := goTestOption(opts[i])
-		takes := value && !hasEq
-		if goListContext[name] {
-			cmd = append(cmd, opts[i])
-			if takes {
-				cmd = append(cmd, opts[i+1])
-			}
-		}
-		if takes {
-			i++
-		}
-	}
+	cmd := append([]string{goBin, "list"}, goContextOptions(opts)...)
 	return append(append(cmd, "-e", "-f", goUnitTemplate), patterns...)
+}
+
+// goContextOptions is the options of opts that change which files a package
+// is built from (goListContext).
+func goContextOptions(opts []string) []string {
+	return goOptionsWhere(opts, func(name string) bool { return goListContext[name] })
+}
+
+// goOptionsWhere is the options keep accepts by name (no dashes, no `test.`
+// prefix), each with its value, of opts as goTestArgsRefusing read them.
+func goOptionsWhere(opts []string, keep func(name string) bool) []string {
+	var out []string
+	for i := 0; i < len(opts); i++ {
+		name, _, hasEq := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(opts[i], "-"), "-"), "test."), "=")
+		value, _ := goTestOption(opts[i])
+		n := 1
+		if value && !hasEq {
+			n = 2
+		}
+		if keep(name) {
+			out = append(out, opts[i:i+n]...)
+		}
+		i += n - 1
+	}
+	return out
 }
 
 // goWithPackages is opts with the import paths standing where the

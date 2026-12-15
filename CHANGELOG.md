@@ -9,6 +9,16 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Changed
+
+- **One-time cache miss.** `reposcan.VerdictGeneration` is now 68 (rc.37 shipped 67): the check of a Go test-critic's claim can now come out differently (under Fixed), so every cached verdict is measured once more.
+
+### Fixed
+
+- **Go: a test-critic's claim is checked by the test it names, in its own package.** When the critic says a test can never fail, corral runs that test alone against the mutants and refutes the claim if it catches one. For Go it ran `go test -run ^Name$ ./...`, so a test of the same name in another package could catch the mutant and a true claim was recorded as refuted by execution; your own options were dropped too, so a test behind `-tags` was not run at all. The run now names the paired test file's package and keeps your `go test` options (or those after gotestsum's `--`). `--matrix` lists and runs that package's tests, not the module's. A command whose options corral cannot read, or one with `-C` or a `-test.run` after `-args`, leaves the claim unchecked, and the log says so. (CR-20261214-04)
+
 ## [v1.0.0-rc.37] — 2026-12-01
 
 ### Changed

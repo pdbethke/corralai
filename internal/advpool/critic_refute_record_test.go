@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,5 +196,18 @@ func TestCriticTestCommandThroughNpmTest(t *testing.T) {
 	bare := &runState{rs: RunSpec{Lang: "javascript", DevTestPath: "calc.jest.test.js", TestCmd: "npm test"}}
 	if cmd, _ := d.criticTestCommand(context.Background(), bare, queue.Finding{TestSelector: "top level"}); cmd != "" {
 		t.Errorf("an unresolved npm test was narrowed to %q", cmd)
+	}
+}
+
+// CR-20261214-04: the critic is shown one file, the paired test, so its check
+// runs in that file's package whatever file the model wrote in its finding,
+// and an operator option holding a space reaches the shell as one word.
+func TestCriticCheckOnGoRunsInThePairedTestsPackage(t *testing.T) {
+	run := &runState{rs: RunSpec{Lang: "go", CodePath: "parse/parse.go", DevTestPath: "parse/parse_test.go",
+		TestCmd: "go test -tags 'a b' ./..."}}
+	cmd, why := (&Driver{}).criticTestCommand(context.Background(), run, queue.Finding{TestSelector: "TestParse", TestFile: "other/made_up_test.go"})
+	want := []string{"go", "test", "-tags", "a b", "-run", "^TestParse$", "./parse"}
+	if got := adequacy.ShellSplit(cmd); !slices.Equal(got, want) {
+		t.Errorf("command = %q (%s), want %q", got, why, want)
 	}
 }

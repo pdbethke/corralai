@@ -778,7 +778,14 @@ package reposcan
 // refused as "not collected" (every ramsey/uuid file, CI run 46659684623).
 // Where the unit listing shows PHPUnit 9, a selection of several files now
 // runs as the whole command. Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "67"
+// "68" (2026-12-15): the check of a Go critic's "this test can never fail"
+// claim ran `go test -run ^Name$ ./...`, so another package's test of that
+// name could kill a mutant and refute a true claim; it also dropped the
+// operator's -tags. It now runs in the paired test's package under the
+// operator's options, and --matrix lists and runs that package only
+// (CR-20261214-04). A file's refuted and standing claims can change for
+// unchanged source. Behaviour bump; the shape is unchanged.
+const VerdictGeneration = "68"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

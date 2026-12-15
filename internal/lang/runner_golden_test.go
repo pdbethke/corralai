@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +17,8 @@ import (
 // testdata/runner-golden.json was captured from the per-plugin methods the
 // runner table replaced (commit 0eaba5b9, before any of them moved) and is
 // never regenerated: it is the record of what corral did, and the table is
-// held to it — every answer the plugins gave, exactly (goldenDiffs).
+// held to it — every answer the plugins gave, exactly (goldenDiffs), but for
+// the answers a numbered finding showed to be defects (goldenCorrections).
 
 // goldenCommands is every command shape the runner table must answer for
 // exactly as the per-plugin methods did: each plugin's stock command, the
@@ -223,8 +225,64 @@ func TestRunnerTableAnswersAsThePluginsDid(t *testing.T) {
 	if err := json.Unmarshal(b, &want); err != nil {
 		t.Fatal(err)
 	}
+	want, unused := correctedGolden(want, goldenCorrections)
+	for _, c := range unused {
+		t.Errorf("golden correction %s (%s) matches no golden answer: remove it", c.finding, c.question)
+	}
 	for _, d := range goldenDiffs(want, captureNew(t)) {
 		t.Error(d)
+	}
+}
+
+// goldenCorrection is one answer the golden records that was a defect. The
+// golden is never regenerated, so the file keeps what the plugins said and
+// the correction stands here under the finding that showed it wrong. It
+// replaces exactly one recorded answer to one question by exactly one other:
+// the table is held to the new answer as strictly as it was to the old.
+type goldenCorrection struct{ finding, question, was, now string }
+
+var goldenCorrections = []goldenCorrection{
+	// Both ran over the whole module, so another package's test of the same
+	// name answered for the one named (docs/reviews/2026-12-14.md).
+	{"CR-20261214-04", "go|single", `["go" "test" "-run" "^tests::a$" "./..."]`, `["go" "test" "-run" "^tests::a$" "./tests"]`},
+	{"CR-20261214-04", "go|list", `["go" "test" "-list" ".*" "./..."]`, `["go" "test" "-list" ".*" "./tests"]`},
+}
+
+// correctedGolden is want with each correction applied where the recorded
+// answer is the one it corrects, and the corrections that applied nowhere.
+func correctedGolden(want map[string]string, corrections []goldenCorrection) (map[string]string, []goldenCorrection) {
+	out := maps.Clone(want)
+	var unused []goldenCorrection
+	for _, c := range corrections {
+		used := false
+		for k, w := range want {
+			if strings.HasPrefix(k, c.question+"|") && w == c.was {
+				out[k], used = c.now, true
+			}
+		}
+		if !used {
+			unused = append(unused, c)
+		}
+	}
+	return out, unused
+}
+
+// A correction must not loosen the golden: the old answer is now refused, so
+// is any third one, and another question's answer is untouched.
+func TestAGoldenCorrectionReplacesOneAnswerOnly(t *testing.T) {
+	fix := []goldenCorrection{{"X-1", "go|single", "old", "new"}}
+	want, unused := correctedGolden(map[string]string{"go|single|a": "old", "go|single|b": "other", "go|list|a": "old"}, fix)
+	if len(unused) != 0 {
+		t.Fatalf("unused = %v", unused)
+	}
+	if d := goldenDiffs(want, map[string]string{"go|single|a": "new", "go|single|b": "other", "go|list|a": "old"}); len(d) != 0 {
+		t.Errorf("the corrected answer was refused: %v", d)
+	}
+	if d := goldenDiffs(want, map[string]string{"go|single|a": "old", "go|single|b": "new", "go|list|a": "new"}); len(d) != 3 {
+		t.Errorf("want all three departures caught, got %v", d)
+	}
+	if _, unused := correctedGolden(map[string]string{"go|single|a": "other"}, fix); len(unused) != 1 {
+		t.Errorf("a correction that matches nothing was not reported")
 	}
 }
 

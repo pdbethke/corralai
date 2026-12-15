@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -155,15 +156,80 @@ func (goPlugin) ImportPath(string, func(string) bool) (string, bool) { return ""
 // no per-task import correction.
 func (goPlugin) ImportNote(string, bool) string { return "" }
 
-func goSingleTestCmd(testPath, selector string) ([]string, bool) {
-	if selector == "" {
+// goSingleTestCmd runs the one test selector names, in testPath's package
+// and nowhere else: a Go test name is unique in its package, not in its
+// module, and a run over ./... also ran every other package's test of that
+// name, whose failure was then credited to this one (CR-20261214-04). The
+// operator's own options stay (goOneTestArgs): without its -tags the test may
+// not even be built. A package's external test package (package x_test) can
+// declare the same name again; both then run.
+func goSingleTestCmd(argv []string, testPath, selector string) ([]string, bool) {
+	goBin, opts, tail, ok := goOneTestArgs(argv)
+	pkg, inRepo := goPackageDir(testPath)
+	if selector == "" || !ok || !inRepo {
 		return nil, false
 	}
-	return []string{"go", "test", "-run", "^" + selector + "$", "./..."}, true
+	cmd := append([]string{goBin, "test"}, opts...)
+	return append(append(cmd, "-run", goAnchoredName(selector), pkg), tail...), true
 }
 
-func goListTestsCmd(testPath string) ([]string, bool) {
-	return []string{"go", "test", "-list", ".*", "./..."}, true
+// goListTestsCmd lists the tests of testPath's package, under the operator's
+// options that change which files it is built from. It has goSingleTestCmd's
+// scope on purpose: a test listed from another package would run no test
+// here, and --matrix would offer it for deletion as one that caught nothing.
+func goListTestsCmd(argv []string, testPath string) ([]string, bool) {
+	goBin, opts, _, ok := goOneTestArgs(argv)
+	pkg, inRepo := goPackageDir(testPath)
+	if !ok || !inRepo {
+		return nil, false
+	}
+	return append(append([]string{goBin, "test"}, goContextOptions(opts)...), "-list", ".*", pkg), true
+}
+
+// goPackageDir is the package a repository-relative test file is in, as go
+// test takes it on the command line.
+func goPackageDir(testPath string) (string, bool) {
+	f, ok := repoRelative(testPath)
+	if !ok {
+		return "", false
+	}
+	if d := path.Dir(f); d != "." {
+		return "./" + d, true
+	}
+	return ".", true
+}
+
+// goOneTestArgs reads what a one-test run keeps of the operator's command:
+// the go binary, go test's options without its name filters (the run names
+// its own test), and the -args tail. A command that shows no go test
+// arguments (make, a shell wrapper) has none to keep and answers plain `go`.
+// ok=false where the arguments are there and a one-test run cannot be built
+// on them: an option corral cannot read, -C (the package is named from the
+// repository root), -c and -list (no test runs), or a name filter after
+// -args, which overrides go's own -run (goBinaryRunFlags).
+func goOneTestArgs(argv []string) (goBin string, opts, tail []string, ok bool) {
+	var args []string
+	switch {
+	case goTestCmd(argv):
+		goBin, args = argv[0], argv[2:]
+	case wordIndex(argv, "gotestsum") >= 0 && !cmdIsShellWrapped(argv):
+		if _, args, ok = gotestsumSplit(argv); !ok {
+			return "", nil, nil, false
+		}
+		goBin = "go"
+	default:
+		return "go", nil, nil, true
+	}
+	end := goOwnArgsEnd(args)
+	tail = args[end:]
+	if hasFlag(tail, goBinaryRunFlags...) || hasFlag(tail, goBinarySkipFlags...) {
+		return "", nil, nil, false
+	}
+	read, _, _, ok := goTestArgsRefusing(args[:end], optionSet(`C c list`))
+	if !ok {
+		return "", nil, nil, false
+	}
+	return goBin, goOptionsWhere(read, func(name string) bool { return name != "run" && name != "skip" }), tail, true
 }
 
 // goCoverageReduceScript is the second half of the pipeline that
@@ -767,9 +833,15 @@ func goKillerCmd(argv []string, id string) ([]string, bool) {
 	if id == "" || !goTestCmd(argv) || goFiltersByName(argv, goRunFlags, goBinaryRunFlags) {
 		return nil, false
 	}
+	return slices.Insert(slices.Clone(argv), 2, "-run", goAnchoredName(id)), true
+}
+
+// goAnchoredName is the -run pattern for one test or subtest, anchored level
+// by level.
+func goAnchoredName(id string) string {
 	parts := strings.Split(id, "/")
 	for i, p := range parts {
 		parts[i] = "^" + regexp.QuoteMeta(p) + "$"
 	}
-	return slices.Insert(slices.Clone(argv), 2, "-run", strings.Join(parts, "/")), true
+	return strings.Join(parts, "/")
 }

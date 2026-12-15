@@ -59,7 +59,7 @@ func TestListTestsCmd(t *testing.T) {
 	}
 	g, _ := ByName("go")
 	gcmd, ok := ListTestsCmd(g, Cmd(g.TestCmd()), "recipes_test.go")
-	if !ok || strings.Join(gcmd, " ") != "go test -list .* ./..." {
+	if !ok || strings.Join(gcmd, " ") != "go test -list .* ." {
 		t.Fatalf("go ListTestsCmd = %v ok=%v", gcmd, ok)
 	}
 	rb, _ := ByName("ruby")

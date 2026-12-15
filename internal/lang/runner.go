@@ -172,8 +172,10 @@ type Runner struct {
 	// so appending a chosen set NARROWS the run instead of joining a
 	// directory argv already names (pytest `tests/` plus a node id still
 	// collects the whole directory). nil means appending narrows as it is:
-	// argv is the base.
-	CollectionBase func(argv []string, repoRoot string) []string
+	// argv is the base. An error is an argv it cannot strip without guessing
+	// which words are targets; the caller then narrows nothing and grades by
+	// the whole command.
+	CollectionBase func(argv []string, repoRoot string) ([]string, error)
 	// TestsCmd is base (a CollectionBase result) running exactly these test
 	// ids with every operator flag kept; it refuses (ok=false) where it
 	// cannot, as SingleCmd does.
@@ -344,7 +346,7 @@ var runners = []Runner{
 		FailFast: []string{"-x"}, ReportArgs: []string{"-rfE"}, ReportHook: pyReportHook,
 		ListCmd: pyListCmd, ParseList: pyParseTestList, SingleCmd: pySingleCmd,
 		FirstFailure: pyFirstFailure, FailedTests: pyFailedTests, DeselectCmd: pyDeselectCmd, KillerCmd: pyKillerCmd,
-		CollectionBase: stripPyCollectionTargets, TestsCmd: pyTestsCmd, TestUnit: pyTestUnit, CarryArgs: deselectArgs,
+		CollectionBase: pyCollectionBase, TestsCmd: pyTestsCmd, TestUnit: pyTestUnit, CarryArgs: deselectArgs,
 		VersionCmd: versionAtWord("pytest"),
 		Note:       "every graded run corral can rewrite (the command names pytest, is not shell-wrapped and is not a package script) goes through `sh -c` with a pytest plugin of corral's own loaded through `PYTEST_PLUGINS`, which records each failing test from pytest's own reports; corral reads the killing test from that record, so a project's `-r`, `--no-summary` or `-p no:terminal` does not hide it and an id with a space in it is whole. A run the plugin does not load in is repeated without it, so its result is the command's own. Not wrapped: Windows (the wrapper is a POSIX shell script), and pytest behind tox, nox, docker or podman or under `python -I`/`-E`, where the plugin could not load. Run on pytest 9.1.1, on Linux in the bubblewrap sandbox and on the workspace substrate; the macOS sandbox, the container backend and pytest-xdist (where the plugin records on the controller alone) were not run. The record is the last thing a run prints, so one larger than the 64 KiB of output corral keeps is not read. -rfE is still added, after the project's own options, so the printed `FAILED` lines are there too: they are what corral reads when the plugin's record is missing or cut short, and for a command it does not wrap; pytest keeping the last -r it is given was verified on pytest 5.4.3, 6.2.5, 9.1.1 and 9.2.0. The printed lines alone are still hidden by `--no-summary` and `-p no:terminal` (measured on pytest 9.1.1), and cut an id at its first space",
 	},

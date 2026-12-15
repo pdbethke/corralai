@@ -93,7 +93,7 @@ Seats can be named by alias from a registry, read from exactly one of these
 | --- | --- |
 | `CORRALAI_MODELS` | The whole registry as inline JSON — how a CI job declares a herd without committing a file |
 | `CORRALAI_MODELS_FILE` | A registry file elsewhere on disk (a named file that does not exist is an error) |
-| `.corral/models.json` | The repository's own registry |
+| `.corral/models.json` | The repository's own registry. Ignored on a CI runner; elsewhere refused if it names a `key_env`, an endpoint on another machine, or an alias that is a coding agent's name or contains a `:`. If you trust the file, name it in `CORRALAI_MODELS_FILE` |
 
 A registry marked `"strict": true` requires every seat to name a declared alias.
 

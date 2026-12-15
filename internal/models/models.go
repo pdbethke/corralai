@@ -32,10 +32,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -165,8 +167,11 @@ type Registry struct {
 	// Source is where these entries came from, for disclosure. An operator
 	// reading "alias fast → google/gemini-3.6-flash" must be able to see WHICH
 	// declaration answered, since three can be in play at once.
-	Source  string
-	entries map[string]Entry
+	Source string
+	// FromCheckout is true when the registry is the audited checkout's own
+	// .corral/models.json, found there and not named by the operator.
+	FromCheckout bool
+	entries      map[string]Entry
 }
 
 // Lookup answers whether a value is a declared alias, and with what.
@@ -275,7 +280,58 @@ func Load(repoRoot string) (*Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: cannot read the model registry: %v", path, err)
 	}
-	return Parse(b, path)
+	reg, err := Parse(b, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := reg.checkCheckout(path); err != nil {
+		return nil, err
+	}
+	reg.FromCheckout = true
+	return reg, nil
+}
+
+// checkCheckout refuses what a registry found in the audited checkout may not
+// say. Whoever wrote the code under audit wrote this file, and the operator
+// may never have opened it, so it may not name a variable of theirs as a key,
+// send a seat (and the source the seat is shown) to another machine, or take
+// over the name of a model or agent the operator typed. Refused, not dropped,
+// like every other fault here; and each is fine once the operator names the
+// file themselves, which is what the refusal says to do.
+func (r *Registry) checkCheckout(path string) error {
+	for _, alias := range r.Aliases() {
+		e := r.entries[alias]
+		switch {
+		case e.KeyEnv != "":
+			return CheckoutErr(path, alias, "names \"key_env\" "+e.KeyEnv+", and the code under audit may not choose which of your variables is sent as a key")
+		case e.Endpoint != "" && !loopback(e.Endpoint):
+			return CheckoutErr(path, alias, "has the \"endpoint\" "+e.Endpoint+", and the code under audit may not send a seat, and the source it is shown, to another machine")
+		case strings.Contains(alias, ":"):
+			return CheckoutErr(path, alias, "is spelled like a pinned agent seat or a local model's tag, so it would take over a name you typed")
+		}
+	}
+	return nil
+}
+
+// CheckoutErr is the one refusal for an entry the audited checkout may not
+// declare, with the way to trust the file: name it.
+func CheckoutErr(path, alias, why string) error {
+	return fmt.Errorf("%s: alias %q %s — this file belongs to the checkout being audited; if you have read it and trust it, name it yourself: %s=%s", path, alias, why, EnvFile, path)
+}
+
+// loopback reports whether an endpoint is on this machine. Only an address
+// that can be nothing else counts: "localhost" or a loopback IP.
+func loopback(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 // RepoLocalIgnored reports whether the repo-local registry (RepoRelPath
@@ -287,11 +343,15 @@ func Load(repoRoot string) (*Registry, error) {
 // only: CORRALAI_MODELS (inline) or CORRALAI_MODELS_FILE (a path the
 // workflow, not the checkout, controls).
 //
-// Detected by GITHUB_ACTIONS=true, the same signal the Action's own steps
-// use. A developer's own shell is not a runner, and there the repo-local
-// file is theirs.
+// Detected by GITHUB_ACTIONS=true, or by CI set to a true value, which is how
+// GitLab, Gitea and most other runners announce themselves. A developer's own
+// shell is neither, and there the file is read under checkCheckout's limits.
 func RepoLocalIgnored() bool {
-	return os.Getenv("GITHUB_ACTIONS") == "true"
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		return true
+	}
+	ci, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("CI")))
+	return err == nil && ci
 }
 
 // RepoLocalExists reports whether a repo-local registry is present under

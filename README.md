@@ -461,7 +461,10 @@ is refused — an operator who types that model gets that model), and on a CI
 runner the checkout's own `.corral/models.json` is ignored, because there the
 checkout is the change under audit and may not choose its own auditors; a
 workflow declares the registry through `CORRALAI_MODELS_FILE` or
-`CORRALAI_MODELS`. The reasoning, and what comes next, is in
+`CORRALAI_MODELS`. Anywhere else that file is read with limits, because you may be
+auditing someone else's code: it may not name a `key_env`, point a seat at another
+machine, or take the name of a coding agent or a `model:tag`. corral refuses such a
+file and tells you how to trust it: name it yourself in `CORRALAI_MODELS_FILE`. The reasoning, and what comes next, is in
 [docs/design/model-registry.md](docs/design/model-registry.md).
 
 **Which model should staff which seat?** `corral models rank` answers it from

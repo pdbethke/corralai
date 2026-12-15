@@ -3,13 +3,15 @@
 # Periodic project reviews
 
 These are development review notes, with the reviewer, reviewed revision,
-execution evidence and limitations recorded for each round. The reviews below
-were interactive Codex reviews of this repository.
+execution evidence and limitations recorded for each round. The first two
+reviews below were interactive Codex reviews of this repository; each later
+report names its own reviewer.
 
 | Review | Reviewed revision | Findings at review time | Status checked 2026-10-19 |
 | --- | --- | --- | --- |
 | [2026-10-17: certification and review execution](2026-10-17.md) | `6aa4cf8f` | Two P1, two P2 | All four closed; verified in the next round |
 | [2026-10-18: re-evaluation](2026-10-18.md) | `d3787ef1`, merged as `79d003a5` with an identical tree | Two P2; no new P1 found in scope | Both closed in #446; focused checks rerun on `7fefffc0` |
+| [2026-12-14: bug review of main at rc.37](2026-12-14.md) | `4df2bdd3` | Eleven P1, thirteen P2, nine P3 | All open at review time |
 
 For each future round, add a dated report and an index row. Record the commit
 or diff reviewed, any uncommitted inputs, the paths examined, and what actually

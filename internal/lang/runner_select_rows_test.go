@@ -43,7 +43,10 @@ func TestPytestRowBuildsTodaysCommands(t *testing.T) {
 		t.Run(joinArgv(argv), func(t *testing.T) {
 			sel := Selection{Tests: []string{"tests/test_calc.py::test_add", "tests/test_other.py::test_sub"}}
 			sel.Cmd = append(append([]string{}, stripPyCollectionTargets(argv, fixture)...), sel.Tests...)
-			base := row.CollectionBase(argv, fixture)
+			base, err := row.CollectionBase(argv, fixture)
+			if err != nil {
+				t.Fatalf("CollectionBase refused: %v", err)
+			}
 			if want := stripPyCollectionTargets(argv, fixture); !reflect.DeepEqual(base, want) {
 				t.Errorf("CollectionBase = %v, want %v", base, want)
 			}

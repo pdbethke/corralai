@@ -1721,23 +1721,75 @@ func stripPyPositionals(argv []string) []string {
 	return out
 }
 
+// pyFlagOptions are long options pytest and pytest-cov define as taking NO
+// value, so the word after one is never its value. The list is short and
+// explicit for the reason pyValueOptions is: it holds only spellings checked
+// against `pytest --help` (9.1.1, with pytest-cov 7.1.0 installed), and a long option in
+// neither list is one corral does not know.
+var pyFlagOptions = map[string]bool{
+	"--strict-markers": true, "--strict-config": true, "--strict": true,
+	"--disable-warnings": true, "--no-header": true, "--no-summary": true,
+	"--exitfirst": true, "--verbose": true, "--quiet": true,
+	"--showlocals": true, "--cache-clear": true, "--doctest-modules": true,
+	"--collect-only": true, "--no-cov": true,
+}
+
+// pyMayTakeNextWord reports whether opt is a long option corral does not
+// know, written with no `=`: it may take the next word as its value (a
+// plugin's option, say), and nothing in the command says whether it does.
+// `--` alone ends options and takes nothing. Short flags (-q, -x, -v) are
+// booleans unless pyValueOptions lists them. It is the ONE answer to "could
+// this word belong to the option before it", asked by both doors that remove
+// words from a pytest command: the kill-confirmation narrowing
+// (pyDropsAnOptionValue) and the selection base (pyCollectionBase).
+func pyMayTakeNextWord(opt string) bool {
+	return strings.HasPrefix(opt, "--") && opt != "--" && !strings.Contains(opt, "=") && !pyValueOptions[opt] && !pyFlagOptions[opt]
+}
+
 // pyDropsAnOptionValue reports whether stripPyPositionals would drop a word
-// that directly follows a long option it does not know: `--opt word`, with
-// no `=` in the option and the option not in pyValueOptions. Such an option
-// may take a value (a plugin's, say), and dropping it would hand the next
-// word — the node id — to the option instead. `--` alone ends options and
-// takes nothing. Short flags (-q, -x, -v) are booleans unless listed.
+// that directly follows a long option it does not know (pyMayTakeNextWord):
+// dropping it would hand the next word, the node id, to the option instead.
 func pyDropsAnOptionValue(argv []string) bool {
 	for i := 2; i < len(argv); i++ {
 		tok, prev := argv[i], argv[i-1]
 		if strings.HasPrefix(tok, "-") {
 			continue
 		}
-		if strings.HasPrefix(prev, "--") && prev != "--" && !strings.Contains(prev, "=") && !pyValueOptions[prev] {
+		if pyMayTakeNextWord(prev) {
 			return true
 		}
 	}
 	return false
+}
+
+// pyCollectionBase is the pytest row's CollectionBase:
+// stripPyCollectionTargets, refused where stripping would guess. A word that
+// names a collection target AND follows a long option corral does not know
+// is either that option's value or a target, and both guesses grade the
+// wrong thing. Stripped, the first selected node id became the option's
+// value: `--envfile .env.test tests` ran as `--envfile <node id> <node id>`,
+// the first test never ran, and a mutant the suite kills was graded a
+// survivor while the record listed both tests as selected
+// (CR-20261214-03). Kept, a real target would join the selection as a union
+// and the whole directory would run under a record that says it was
+// narrowed. So the base is refused and the caller grades by the whole
+// command, which is what pyKillerCmd has always done with this shape. A
+// word that names no target is left where it is, after its option, and
+// nothing is guessed.
+func pyCollectionBase(testCmd []string, repoRoot string) ([]string, error) {
+	for i := 2; i < len(testCmd); i++ {
+		tok, prev := testCmd[i], testCmd[i-1]
+		if strings.HasPrefix(tok, "-") || !pyMayTakeNextWord(prev) {
+			continue
+		}
+		if isPyCollectionTarget(tok, repoRoot) {
+			// The option is named and the word is not: this reason is
+			// recorded on the file's row, in an entry that may be
+			// published, and a word of the operator's command is theirs.
+			return nil, fmt.Errorf("the word after %s, an option corral does not know, names a path in the repository: it is that option's value or a path to collect, and narrowing the command would have to guess which (write the option as %s=<value> if it is the value)", prev, prev)
+		}
+	}
+	return stripPyCollectionTargets(testCmd, repoRoot), nil
 }
 
 // pyKillerCmd is argv narrowed to the one node id pytest reported failing.

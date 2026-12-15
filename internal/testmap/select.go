@@ -150,7 +150,11 @@ func selectWithout(m Map, r lang.Runner, testCmd []string, repoRoot, codePath, t
 
 	base := slices.Clone(testCmd)
 	if r.CollectionBase != nil {
-		base = r.CollectionBase(testCmd, repoRoot)
+		b, err := r.CollectionBase(testCmd, repoRoot)
+		if err != nil {
+			return lang.Selection{}, fmt.Errorf("testmap: the %s test command cannot be narrowed to selected tests (%w); falling back to the whole command", r.ID, err)
+		}
+		base = b
 	}
 	sel := lang.Selection{Method: m.Method, Of: m.Of, Base: base}
 	if grain == GrainTest {

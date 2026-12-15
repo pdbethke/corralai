@@ -133,10 +133,14 @@ func walk(entries []Entry, t Trust, integrityOnly bool) ([]ChainCheck, *SignerSe
 	// signed ones is a hole, not a style.
 	anySigned := false
 	for _, e := range entries {
-		if e.Signature != "" || len(e.Sigstore) > 0 {
+		if entrySigned(e) {
 			anySigned = true
 			break
 		}
+	}
+	byHash := make(map[string]Entry, len(entries))
+	for _, e := range entries {
+		byHash[e.Hash] = e
 	}
 	var out []ChainCheck
 	prevHash := ""
@@ -147,7 +151,7 @@ func walk(entries []Entry, t Trust, integrityOnly bool) ([]ChainCheck, *SignerSe
 		h, herr := EntryHash(e)
 		c.HashOK = herr == nil && h == e.Hash
 		c.LinkOK = e.Prev == prevHash
-		c.Signed = e.Signature != "" || len(e.Sigstore) > 0
+		c.Signed = entrySigned(e)
 		c.Keyless = e.KeyID == KeyIDSigstore
 		// A keyless entry is checked by the repository that signed it and
 		// never resolved against the signer set: it holds no key the set
@@ -273,6 +277,11 @@ func walk(entries []Entry, t Trust, integrityOnly bool) ([]ChainCheck, *SignerSe
 		// is now twice in one day.
 		if !c.Signed && anySigned && c.Problem == "" {
 			c.Note = strings.TrimPrefix(strings.TrimSpace(c.Note+" · UNSIGNED, in a chain whose other entries are signed — it was written where no certify key was configured, or a signature was removed; the chain itself is intact either way"), "· ")
+		}
+		// Disclosed, not a Problem, for the reason above: a Problem here would
+		// let anyone who can write one unsigned file stop every writer.
+		if c.Problem == "" && UnsignedRetractionRestores(e, byHash[e.Retracts]) {
+			c.Note = strings.TrimPrefix(strings.TrimSpace(c.Note+" · NOT IN FORCE: an unsigned retraction cannot undo a signed "+byHash[e.Retracts].Kind+", because that would put something back into the record on the word of an entry nobody signed; sign it to make it count"), "· ")
 		}
 		if !KeyIDIsHashed(e.Format) && c.Signed && c.Problem == "" {
 			c.Note = strings.TrimPrefix(strings.TrimSpace(c.Note+" · signer name is self-reported: "+e.Format+" does not cover keyid in the hash, so it is not vouched for by the signature (the signature itself is checked)"), "· ")

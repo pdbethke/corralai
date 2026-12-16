@@ -149,7 +149,7 @@ workspace` runs on your checkout instead of in a sandbox; see
 | `CORRALAI_CERTIFY_KEY_FILE` | Where the signing key seed lives; created `0600` on first use by `certify --local` | `$STATE/corralai_certify_key` |
 | `CORRAL_LEDGER` | The ledger directory `certify --repo` writes its entry to and reads its prior from (`--ledger` overrides) | `<repo>/.corral/ledger` |
 | `CORRALAI_MACHINE_LEDGER` | This machine's own ledger: `certify --local` (and so `corral demo`, which has no opt-out) writes its entry here, and `certify --repo` and `review` keep a copy of theirs here (`--no-ledger` skips it; never written inside the audited checkout) | `$STATE/ledger` |
-| `CORRALAI_LEDGER_PUBKEY` | The public key `corral ledger verify` checks signatures against when `--pub` is not given | — (signatures not checked) |
+| `CORRALAI_LEDGER_PUBKEY` | The root public key `corral verify --ledger` checks signatures against when `--pub` is not given. `certify --repo` also uses it to decide which earlier verdicts it may reuse (below) | — (signatures not checked) |
 | `CORRALAI_CACHE_DB` | The local cache of derived goals and coverage selections (a cache, not a record) | `$CACHE/corralai_cache.duckdb` |
 | `motherduck_token` | Read by `--push md:<db>` to reach MotherDuck | — |
 
@@ -157,6 +157,15 @@ workspace` runs on your checkout instead of in a sandbox; see
 `certify --repo` ledger entry is signed when a key is configured or already
 exists at the default path, and written unsigned — and said to be — when none
 is. The verdict cache is the ledger directory itself, not a file of its own.
+
+A run reuses an earlier verdict only from a ledger whose chain is intact. If the
+run signs its entry, or `CORRALAI_LEDGER_PUBKEY` is set, the earlier entry must
+also carry a signature the run can check: the named root's or a signer it
+registered, the run's own key when no root is named, or the same repository's
+when the run signs keylessly. Other entries are counted on stderr and the files
+only they cover are audited again. A run that signs nothing and names no root
+cannot tell who wrote an entry, so anyone who can write that ledger can supply
+its results; pass `--no-verdict-cache` if that matters.
 
 ## Where state lives
 

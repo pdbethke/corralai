@@ -599,8 +599,14 @@ func WriteRetraction(dir, target, reason string, signer LedgerSigner) (string, e
 //   - prior.Load       — feeds a LATER audit's priors, so a tampered chain
 //     would steer a run that has not happened yet.
 //
-// The remaining ReadLedgerDir callers are narrow VIEWS — `scans list`, the
-// verdict cache, a review lookup — which read one field and change nothing.
+// The verdict cache of `certify --repo` (cmd/corral, cacheEntries) makes the
+// same check on the entries it has already read, and checks signatures too.
+// It was listed below as a view that changes nothing until 2026-12-16, which
+// was wrong: what it serves becomes the next run's result, and that run
+// signs it (CR-20261214-06).
+//
+// The remaining ReadLedgerDir callers are narrow VIEWS — `scans list`, a
+// review lookup — which read one field and change nothing.
 // They are not guarded, deliberately: verification is O(chain) and a listing
 // that re-hashes every entry on every invocation is a different kind of
 // wrong. `corral ledger verify` is the command that says whether the chain

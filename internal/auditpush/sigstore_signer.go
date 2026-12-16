@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
@@ -167,6 +168,15 @@ func NewSigstoreLedgerSigner(bundle func(hash []byte) ([]byte, error), repo stri
 // SigningKeyID is ledger.KeyIDSigstore: placeEntry reads it to write a
 // corral-ledger-6 entry, with the bundle in place of a signature.
 func (SigstoreLedgerSigner) SigningKeyID() string { return ledger.KeyIDSigstore }
+
+// Trust is what a run signing with s can check of the entries already in a
+// ledger: keyless ones from the repository it signs for, under the Sigstore
+// root it checks its own bundles against, and key-signed ones under rootPub
+// (nil: not checked). It names this run's repository, so it is for a run
+// reading back its own ledger, never for deciding whose ledger one is.
+func (s SigstoreLedgerSigner) Trust(rootPub ed25519.PublicKey) ledger.Trust {
+	return ledger.Trust{RootPub: rootPub, Repo: s.repo, SigstoreRoot: s.root}
+}
 
 // Sign returns the bundle over hash, after checking it exactly as the
 // record's readers will. The check is the same verifier a reader runs, so a

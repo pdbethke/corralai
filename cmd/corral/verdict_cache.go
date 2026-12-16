@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -34,6 +36,10 @@ import (
 // stderr: a cache that quietly misses every key would make the next run
 // look like a full re-audit for no visible reason.
 //
+// It serves only what this run can CHECK (cacheEntries), because a served
+// verdict becomes this run's result and this run signs it: an edited or
+// added entry would otherwise leave with a good signature on it.
+//
 // Put is a no-op: the scan's own ledger entry, written at the end of the
 // run, is what a later scan reads. There is one write path to the record.
 type ledgerCache struct {
@@ -62,8 +68,15 @@ func newLedgerCache(dir string, stderr io.Writer) *ledgerCache {
 		fmt.Fprintf(stderr, "corral certify --repo: verdict cache: %s is unreadable, so no verdict will be reused: %v\n", dir, err)
 		return c
 	}
-	// A retracted entry's verdicts are never served (auditpush.ScanEntries).
-	for _, e := range auditpush.ScanEntries(all) {
+	entries, scans, err := cacheEntries(all, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "corral certify --repo: verdict cache: no verdict will be reused from %s: %v\n", dir, err)
+		return c
+	}
+	if skipped := scans - len(entries); skipped > 0 {
+		fmt.Fprintf(stderr, "corral certify --repo: verdict cache: %d of %d scan entries in %s are not reused, because this run cannot check who signed them; a file only they cover is audited again. If another key signs this ledger, name its root public key in %s\n", skipped, scans, dir, auditpush.LedgerPubKeyEnv)
+	}
+	for _, e := range entries {
 		accounts := toolAccountsByPath(e.Bundle.Scan.ToolMutants)
 		for _, r := range e.Bundle.Files {
 			if r.CacheKey == "" || r.VerdictJSON == "" {
@@ -84,6 +97,81 @@ func newLedgerCache(dir string, stderr io.Writer) *ledgerCache {
 		}
 	}
 	return c
+}
+
+// cacheEntries is the scan entries of all whose verdicts this run may serve,
+// and how many scan entries stand in all. A retracted entry is in neither
+// (auditpush.ScanEntries). An error means none may be served.
+//
+// The chain itself must hold: one edited, removed or reordered entry and
+// nothing is served, the rule every door that acts on the record keeps
+// (auditpush.RequireIntactChain).
+//
+// That does not show who wrote an entry, since anyone who can write the
+// directory can append one that links and hashes correctly. So a run that
+// signs, or that was given a root key, also needs a signature it can check:
+//
+//   - the root key named in CORRALAI_LEDGER_PUBKEY, and every signer that
+//     root registered, judged by the walk `corral verify` runs;
+//   - this run's own certify key, when no root was named (with one named,
+//     the walk above already decides whether this key may sign);
+//   - this run's own repository, when it signs keylessly.
+//
+// A run that signs nothing and was given no root key serves any entry of an
+// intact chain: it holds nothing to check a signature with, and it puts no
+// signature on what it serves.
+func cacheEntries(all []auditpush.LedgerEntry, stderr io.Writer) (served []auditpush.LedgerEntry, scans int, err error) {
+	for _, c := range ledger.VerifyIntegrity(all) {
+		if c.Problem != "" {
+			return nil, 0, fmt.Errorf("the ledger does not verify (%s: %s)", c.File, c.Problem)
+		}
+	}
+	live := auditpush.ScanEntries(all)
+	if len(live) == 0 {
+		return nil, 0, nil
+	}
+	root, _, err := auditpush.ResolveLedgerPubKey("")
+	if err != nil {
+		return nil, 0, err
+	}
+	signer, _, err := selectLedgerSigner(stderr)
+	if err != nil {
+		return nil, 0, err
+	}
+	if signer == nil && root == nil {
+		return live, len(live), nil
+	}
+	trust := ledger.Trust{RootPub: root}
+	var own ed25519.PublicKey
+	switch s := signer.(type) {
+	case auditpush.SigstoreLedgerSigner:
+		trust = s.Trust(root)
+	case auditpush.Ed25519LedgerSigner:
+		if root == nil {
+			own = s.Key.Public().(ed25519.PublicKey)
+		}
+	}
+	checked := map[string]bool{}
+	for _, c := range ledger.Verify(all, trust) {
+		checked[c.Hash] = c.SigOK && c.Problem == ""
+	}
+	for _, e := range live {
+		if checked[e.Hash] || signedByKey(e, own) {
+			served = append(served, e)
+		}
+	}
+	return served, len(live), nil
+}
+
+// signedByKey reports whether e's signature over its own hash verifies under
+// pub. The caller has already checked that the hash matches e's bytes.
+func signedByKey(e auditpush.LedgerEntry, pub ed25519.PublicKey) bool {
+	if pub == nil || e.Signature == "" {
+		return false
+	}
+	hash, herr := hex.DecodeString(e.Hash)
+	sig, serr := hex.DecodeString(e.Signature)
+	return herr == nil && serr == nil && ed25519.Verify(pub, hash, sig)
 }
 
 // Get serves a verdict recorded under exactly this cache key. owner is part

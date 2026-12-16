@@ -273,6 +273,7 @@ func TestDoctorRehearsesTheDeriveSeatAndReadsTheRepoRegistry(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "")
 	t.Setenv("MODEL_BACKEND", "")
 	t.Setenv("GITHUB_ACTIONS", "")
+	t.Setenv("CI", "")
 	t.Setenv("CORRALAI_MODELS", "")
 	t.Setenv("CORRALAI_MODELS_FILE", "")
 

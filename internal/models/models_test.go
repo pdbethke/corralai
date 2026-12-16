@@ -52,6 +52,7 @@ func TestLoadFromRepoFile(t *testing.T) {
 	// is ignored on purpose (TestAuditedRepoCannotPickItsAuditors) — and CI
 	// itself IS a runner, which is how this test first found that out.
 	t.Setenv("GITHUB_ACTIONS", "")
+	t.Setenv("CI", "")
 	reg, err := Load(writeRepoRegistry(t, twoEntries))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -75,6 +76,7 @@ func TestLoadFromRepoFile(t *testing.T) {
 // Precedence: inline env beats the env file, which beats the repo file.
 func TestLoadPrecedence(t *testing.T) {
 	t.Setenv("GITHUB_ACTIONS", "")
+	t.Setenv("CI", "")
 	root := writeRepoRegistry(t, `{"seat": {"provider": "google", "model": "from-repo-file"}}`)
 	envFile := filepath.Join(t.TempDir(), "models.json")
 	if err := os.WriteFile(envFile, []byte(`{"seat": {"provider": "google", "model": "from-env-file"}}`), 0o644); err != nil {

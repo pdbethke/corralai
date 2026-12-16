@@ -119,6 +119,24 @@ registry through `CORRALAI_MODELS_FILE` or `CORRALAI_MODELS`, which the
 checkout cannot write. A developer's own shell is not a runner, and there
 the repo-local file is theirs.
 
+**That last sentence was wrong, and the rules are tighter since 2026-12-15**
+(CR-20261214-08). A developer's shell is also where someone audits a
+stranger's repository, and there an alias named `codex` took the agent seat
+the operator typed and sent the source, with a variable of the file's
+choosing as a bearer token, to a server of its choosing. So a registry found
+in the checkout is now refused if an entry names a `key_env`, has an endpoint
+that is not on this machine, or has an alias that is a coding agent's name or
+contains a `:` (a pinned agent, a local model's tag). Naming the file in
+`CORRALAI_MODELS_FILE` lifts the limits, because then the operator has chosen
+it. Refusing was preferred to ignoring, which would leave the operator's
+alias resolving to nothing for no stated reason, and to asking, which a
+script cannot answer. And "a CI runner" now means `CI=true` too, not only
+GitHub's variable.
+
+What this leaves: an ordinary alias the checkout declares, if you type it,
+still chooses the model, on your own daemon or at a vendor whose key you
+exported. The run prints that resolution before it starts.
+
 ## Prior art, and the one thing we will not borrow
 
 This pattern is well established and we are not claiming to invent it.

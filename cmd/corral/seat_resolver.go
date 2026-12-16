@@ -99,7 +99,9 @@ func (e errNoSource) Error() string {
 // rewrites an alias hit in place to its concrete model before anything else
 // reads the value (so a cache key never sees an alias). Per seat value:
 //
-//  1. a registry alias (strict mode refuses a miss);
+//  1. a registry alias (strict mode refuses a miss), except that an alias the
+//     audited checkout declares by an agent seat's name is refused: the
+//     operator who typed that agent gets that agent;
 //  2. a coding-agent seat;
 //  3. a seat the operator placed on a daemon with --local-endpoint, unless it
 //     is written in the explicit vendor/model form (that seat is hosted, and
@@ -203,6 +205,9 @@ func resolveSeatsListed(ctx context.Context, cmdName, repoRoot string, seats []s
 		rs := agentbackend.ResolvedSeat{Flag: s.flag, Role: s.role, Spec: v, Kind: "api"}
 
 		if e, ok := reg.Lookup(v); ok { // (1)
+			if reg.FromCheckout && isAgentSeat(v) {
+				return nil, models.CheckoutErr(reg.Source, v, "is also the name of a coding-agent seat, so it would take over the agent you typed")
+			}
 			*s.val = e.Model
 			rs.Spec, rs.Provider, rs.Wire, rs.Endpoint, rs.KeyEnv = e.Model, e.Provider, e.Wire(), e.Endpoint, e.KeyEnv
 			rs.DeclaredBy = agentbackend.DeclaredRegistry

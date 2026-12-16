@@ -92,8 +92,9 @@ func isPoolCriticRole(role string) bool { return role == "test-critic" }
 const critFreeformSteps = 6
 
 // CriticIncompletePrefix starts the critic's recorded result when its review
-// was cut short: it used every step without concluding, so findings it had
-// not yet filed are missing. The driver reads it off the completed task and
+// did not fully happen: it used every step without concluding, so findings it
+// had not yet filed are missing, or it ended on an empty reply having filed
+// nothing, so no judgment was read. The driver reads it off the completed task and
 // carries it onto the verdict (advpool.Verdict.CriticIncomplete). Without it,
 // a capped review recorded a canned summary and read as complete.
 const CriticIncompletePrefix = "\x00critic-incomplete\x00"
@@ -212,7 +213,6 @@ Procedure: (1) read the tests; (2) call report_finding once per vacuous test —
 Task: ` + instruction
 	messages := []Message{{Role: "system", Content: sys}, {Role: "user", Content: "Begin. Read the tests, file findings, then finish."}}
 	tools := criticTools()
-	last := "reviewed the dev tests"
 	thoughts := 0
 	var findings []queue.Finding
 	for step := 0; step < critFreeformSteps; step++ {
@@ -230,9 +230,18 @@ Task: ` + instruction
 			// (which scrolls) shows it in full — a mid-word "…" cut lost the
 			// actual reasoning. oneline (110-char) is for log lines, not this.
 			if c := strings.TrimSpace(strings.Join(strings.Fields(m.Content), " ")); c != "" {
-				last = c
+				return c, findings, nil
 			}
-			return last, findings, nil
+			// An empty reply says nothing. With findings filed it is how some
+			// models finish once their tool calls are done, so those findings
+			// are the review. With none it is not "the tests are sound": no
+			// judgment was read. A canned "reviewed the dev tests" here
+			// recorded a critic that returned three empty replies as a clean
+			// review (CR-20261214-05).
+			if len(findings) == 0 {
+				return CriticIncompletePrefix + "the critic's reply was empty and it had filed nothing, so no review was read", nil, nil
+			}
+			return fmt.Sprintf("the critic filed %d finding(s) and ended without a summary", len(findings)), findings, nil
 		}
 		for _, call := range calls {
 			args := call.args

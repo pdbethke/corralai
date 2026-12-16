@@ -800,7 +800,11 @@ package reposcan
 // operator's options, and --matrix lists and runs that package only
 // (CR-20261214-04). A file's refuted and standing claims can change for
 // unchanged source. Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "70"
+// "71" (2026-12-16): a critic whose replies were all empty was recorded as a
+// complete review that flagged nothing (CR-20261214-05). Such a verdict now
+// says CriticIncomplete; a cached one still claims the review. Behaviour
+// bump; the shape is unchanged.
+const VerdictGeneration = "71"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

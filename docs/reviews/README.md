@@ -11,7 +11,7 @@ report names its own reviewer.
 | --- | --- | --- | --- |
 | [2026-10-17: certification and review execution](2026-10-17.md) | `6aa4cf8f` | Two P1, two P2 | All four closed; verified in the next round |
 | [2026-10-18: re-evaluation](2026-10-18.md) | `d3787ef1`, merged as `79d003a5` with an identical tree | Two P2; no new P1 found in scope | Both closed in #446; focused checks rerun on `7fefffc0` |
-| [2026-12-14: bug review of main at rc.37](2026-12-14.md) | `4df2bdd3` | Eleven P1, thirteen P2, nine P3 | Checked 2026-12-15: six P1 closed (01, 02, 03, 04, 07, 08); the other 27 open |
+| [2026-12-14: bug review of main at rc.37](2026-12-14.md) | `4df2bdd3` | Eleven P1, thirteen P2, nine P3 | Checked 2026-12-17: eight P1 closed (01 to 08); the other 25 open |
 
 For each future round, add a dated report and an index row. Record the commit
 or diff reviewed, any uncommitted inputs, the paths examined, and what actually

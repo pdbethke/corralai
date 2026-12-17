@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking: `corral certify <ref> -- <cmd>` runs its check with no network unless you pass `--net`.** The README said the jail's network was off by default, and for this command it was on: the check, which is whatever the commit's own tests do, could reach the internet and your local network. A check that downloads its dependencies (`go test` on a module with a `go.sum` and no `vendor/`, `npm ci`) now fails until you add `--net` before the `--`, and the failure says so. `--net=false` still works and is now the same as leaving it out. `certify --local`, `certify --repo` and `review` are unchanged (CR-20261214-11).
+
 ## [v1.0.0-rc.38] — 2026-12-17
 
 ### Changed

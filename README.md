@@ -605,6 +605,8 @@ corral certify <ref> -- <cmd>      # e.g. corral certify HEAD -- go test ./...
 
 It checks `<ref>` out into a jail, runs `<cmd>`, reads the exit code, and writes a
 signed record you verify offline with `corral certify verify` — no server required.
+The jail has no network; a check that fetches its dependencies needs `--net`
+before the `--`.
 `--brain <url>` posts it to the optional, frozen brain daemon instead, if you
 run one.
 
@@ -1397,8 +1399,9 @@ isolated (under `--substrate workspace`, nothing is: see above):
   `--read-only`, `--network=none`, and pid/memory limits — for hosts without bwrap.
   Refuses to start without `CORRALAI_EXEC_IMAGE` naming the toolchain image, e.g.
   `CORRALAI_EXEC_IMAGE=python:3.12-bookworm`.
-- **Network off by default.** Opt a build step in only where it legitimately fetches
-  deps.
+- **Network off by default.** `corral certify <ref> -- <cmd>` gives its check the
+  network only with `--net`. Vendoring a project's dependencies before an audit is the
+  one step `corral` turns the network on for by itself, and it says so as it does.
 - **A shared build cache (Go, default sandbox).** A Go file's grading runs share one
   `GOCACHE`, written only by the developer's own tests on the unmutated code and frozen for every other run, so
   the compiled standard library (the packages outside the audited tree) is reused and nothing a fault writes is

@@ -89,7 +89,7 @@ Four levers keep a run bounded:
   `NOTHING IN SCOPE`.
 - **`diff-base`** declares an empty default, and the action synthesizes a base
   only when `GITHUB_BASE_REF` is set — that is, on a pull request. On a
-  `workflow_dispatch` or a push run there is no base to infer, so no
+  `workflow_dispatch`, `schedule`, `merge_group` or push run there is no base to infer, so no
   `--diff-base` is passed and the **whole repository** is audited. On a pull
   request leave it alone; anywhere else, set it explicitly or expect a full scan.
 

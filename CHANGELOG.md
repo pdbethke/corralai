@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **The Action's `diff-base` description says what an empty value audits on each event.** It said the input defaults to the PR's base. That holds on a pull request only: a push, a schedule, a manual dispatch or a merge queue has no base branch, so an empty `diff-base` there audits the whole repository, up to 25 files. One section of the reference made the same mistake. What the Action does is unchanged (CR-20261214-09).
+
 ## [v1.0.0-rc.38] — 2026-12-17
 
 ### Changed

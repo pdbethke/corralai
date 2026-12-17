@@ -286,7 +286,7 @@ single tree and the `concurrency:` line on that file's report says why. On a
 GitHub-hosted runner (GitHub lists 4 vCPUs for `ubuntu-latest` on a public
 repository and 2 on a private one) that budget works out to one tree, so
 **nothing about a CI run changes** — expect the same wall clock. Combined with `--diff-base`
-scoping (the default), it is a cost measured against the handful of files a PR
+scoping (the default on a pull request), it is a cost measured against the handful of files a PR
 touched.
 
 ## Why scoped by default, and why whole-repo is opt-in
@@ -295,11 +295,15 @@ Auditing one file runs a full adversarial herd against it — generate mutants,
 run the project's real suite against each one, repeatedly — between 5 and 40 suite
 runs per audited file (one per mutant, the count sized to the file's complexity),
 against CI's one. That's a normal cost for the three
-files a PR actually touched; it is not for every file in the repo. Leave
-`diff-base` at its default (the PR's base ref) and the action audits only
-what changed. Passing an empty `diff-base` audits the whole repository instead
-— expensive, and something you should opt into deliberately, not something
-this action does by default.
+files a PR actually touched; it is not for every file in the repo. On a pull
+request, leave `diff-base` empty and the action audits only what changed
+against the PR's base branch.
+
+**On any other event an empty `diff-base` audits the whole repository.** A
+`push`, `schedule`, `workflow_dispatch` or `merge_group` run has no base branch
+to compare with, so nothing narrows it. That is expensive: corral's default of
+the 25 highest-ranked files is the only bound, and a `goals` file lifts it. Give
+`diff-base` a ref on those events, or set `top` to what you mean to pay for.
 
 A file the diff didn't touch is still counted in the report's denominator, as
 `not-selected` — a scoped run reports a genuinely low coverage fraction of the
@@ -492,7 +496,7 @@ and the fix belongs in the code, not a caveat in these docs.
 | Input | Required | Default | Meaning |
 |---|---|---|---|
 | `test-command` | yes | — | The command that runs your tests, as a single-line invocation (e.g. `go test ./...`, `pytest -k "not slow"`). Quoting is honoured; pipes, `&&`/`\|\|`, redirection and globs are not — see "Inputs never become script text" above. |
-| `diff-base` | no | `""` (falls back to the PR's base ref) | Audit only files changed against this ref. Left empty on a `pull_request` event, the action falls back to `origin/$GITHUB_BASE_REF` (the PR's own base). On any other event (e.g. a push to `main`), there is no base ref to fall back to, so an empty `diff-base` means a whole-repo audit. |
+| `diff-base` | no | `""` (the PR's base ref on a pull request; the whole repository on any other event) | Audit only files changed against this ref. Left empty on a `pull_request` event, the action falls back to `origin/$GITHUB_BASE_REF` (the PR's own base). On any other event (e.g. a push to `main`), there is no base ref to fall back to, so an empty `diff-base` means a whole-repo audit. |
 | `goals` | no | `""` | Optional JSON file of per-file goals. Omitted means goals are derived per file by a model. |
 | `tests` | no | `""` | Optional JSON file mapping repo-relative **source** paths to their test files, consulted before filename convention. Needed whenever your project names tests after behaviour rather than after source files — common in JS/TS, where convention can pair *nothing* and the gate would then have no file to audit. A mapping to a file that does not exist is refused, not silently ignored. |
 | `timeout` | no | `""` (corral's own default, 30m) | Per-file budget, a Go duration. The default is sized for a PR author who did not choose to start an hours-long job, not for a whole audit: every mutant re-runs your suite, so one large file on a hosted runner is hours. Raise it (and the job's `timeout-minutes`) when you want the complete audit rather than a bounded sample. |

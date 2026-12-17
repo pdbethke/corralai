@@ -15,6 +15,10 @@ history of any release, `git log v0.3.4..v0.3.5`.
 
 - **Breaking: `corral certify <ref> -- <cmd>` runs its check with no network unless you pass `--net`.** The README said the jail's network was off by default, and for this command it was on: the check, which is whatever the commit's own tests do, could reach the internet and your local network. A check that downloads its dependencies (`go test` on a module with a `go.sum` and no `vendor/`, `npm ci`) now fails until you add `--net` before the `--`, and the failure says so. `--net=false` still works and is now the same as leaving it out. `certify --local`, `certify --repo` and `review` are unchanged (CR-20261214-11).
 
+### Fixed
+
+- **The docs no longer say `corral doctor` never calls a model.** It makes one small real call when you name `--derive-model`, as its `-h` has said all along; the README and the getting-started page said it never does. Nothing about `doctor` changed (CR-20261214-10).
+
 ## [v1.0.0-rc.38] — 2026-12-17
 
 ### Changed

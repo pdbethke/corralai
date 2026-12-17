@@ -32,7 +32,8 @@ import (
 // pass on unmutated code. Each discovery costs another run, and the first four
 // cost money to learn.
 //
-// Every check here is FREE — no model is called — and they run in the order the
+// Every check here is FREE but one: naming --derive-model spends one derive call
+// (probeDeriveSeat), and no other check calls a model. They run in the order the
 // audit itself would hit them, so the first ✗ is the first thing to fix.
 //
 // This exists because a single day of using the tool produced six separate
@@ -519,7 +520,7 @@ func checkHerd(mutant, writer, critic, shadow, shadowWriter string, seats seatSe
 // (the definition expanded, which the preflight above already required), that
 // the binary is on PATH, the version the binary prints, and — said out loud — that
 // the login is NOT verified. An agent's subscription login can only be proved
-// by spending a call, and doctor spends none; printing "ok" for it would be a
+// by spending a call, and these lines spend none; printing "ok" for it would be a
 // claim nothing executed, the one thing this project refuses to make.
 func agentSeatChecks(specs ...string) []checkResult {
 	var out []checkResult

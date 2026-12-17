@@ -517,8 +517,10 @@ An audit costs real money and real minutes, and it is almost always the
 inside it, the key for the model you assigned is missing, the file has no paired
 test. Discovered one at a time, each of those costs another run, and most of them
 cost money to learn. `doctor` checks
-them all up front for **free** — no model is ever called — in the order the audit
-itself would hit them, so the first `FAIL` is the first thing to fix:
+them all up front for **free**, with one exception you have to ask for: naming
+`--derive-model` makes one small real call to that model, to see that it answers.
+No other check calls a model. They run in the order the audit itself would hit
+them, so the first `FAIL` is the first thing to fix:
 
 ```bash
 corral doctor --code path/to/your/file.py \
@@ -605,6 +607,8 @@ corral certify <ref> -- <cmd>      # e.g. corral certify HEAD -- go test ./...
 
 It checks `<ref>` out into a jail, runs `<cmd>`, reads the exit code, and writes a
 signed record you verify offline with `corral certify verify` — no server required.
+The jail has no network; a check that fetches its dependencies needs `--net`
+before the `--`.
 `--brain <url>` posts it to the optional, frozen brain daemon instead, if you
 run one.
 
@@ -1397,8 +1401,9 @@ isolated (under `--substrate workspace`, nothing is: see above):
   `--read-only`, `--network=none`, and pid/memory limits — for hosts without bwrap.
   Refuses to start without `CORRALAI_EXEC_IMAGE` naming the toolchain image, e.g.
   `CORRALAI_EXEC_IMAGE=python:3.12-bookworm`.
-- **Network off by default.** Opt a build step in only where it legitimately fetches
-  deps.
+- **Network off by default.** `corral certify <ref> -- <cmd>` gives its check the
+  network only with `--net`. Vendoring a project's dependencies before an audit is the
+  one step `corral` turns the network on for by itself, and it says so as it does.
 - **A shared build cache (Go, default sandbox).** A Go file's grading runs share one
   `GOCACHE`, written only by the developer's own tests on the unmutated code and frozen for every other run, so
   the compiled standard library (the packages outside the audited tree) is reused and nothing a fault writes is

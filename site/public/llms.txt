@@ -4,7 +4,7 @@
 
 corral is a Go CLI (source-available, Elastic License 2.0), solo-maintained. It audits; it never builds or edits your code. It has no default models: you name every seat (any API provider, a local model through Ollama, or a coding-agent CLI such as `claude-code` or `codex` running on its own subscription login). A second, different model critiques the suite, and its opinion is advisory: it never gates a verdict. Languages: Go, Python, Ruby, JavaScript, TypeScript, PHP and Rust; what each runner supports is on the language-support page. An optional daemon (the "brain") exists, is frozen, and is not used or read by any audit.
 
-First run: `corral certify --repo . --dry-run` lists what corral can audit (no key, no sandbox, no cost); `corral doctor` checks sandbox, toolchain and keys for free; then `corral certify --repo . --top 3 --max-tokens 3000000 --writer-model <m> --mutant-model <m> --derive-model <m> --critic-model <m> -- <your test command>`.
+First run: `corral certify --repo . --dry-run` lists what corral can audit (no key, no sandbox, no cost); `corral doctor` checks sandbox, toolchain and keys for free (with `--derive-model` it also makes one small model call); then `corral certify --repo . --top 3 --max-tokens 3000000 --writer-model <m> --mutant-model <m> --derive-model <m> --critic-model <m> -- <your test command>`.
 
 ## Docs
 - [How it works](https://corralai.dev/docs/how-it-works/): the audit, the review and the ledger, step by step

@@ -74,6 +74,8 @@ corral certify HEAD -- go test ./...
 It checks `<ref>` out into a jail, runs `<cmd>`, reads the exit code, and
 writes a signed record — verify offline with `corral certify verify`, or
 `--brain <url>` to post it to a running brain. No server required either way.
+The jail has no network: pass `--net` before the `--` when the check fetches
+its dependencies.
 
 ## The gate — repo and control owner
 

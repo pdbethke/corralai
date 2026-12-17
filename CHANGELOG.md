@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **The docs no longer say `corral doctor` never calls a model.** It makes one small real call when you name `--derive-model`, as its `-h` has said all along; the README and the getting-started page said it never does. Nothing about `doctor` changed (CR-20261214-10).
+
 ## [v1.0.0-rc.38] — 2026-12-17
 
 ### Changed

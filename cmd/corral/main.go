@@ -529,7 +529,8 @@ func main() {
 		// newcomer's first impression of what the tool does.
 		os.Exit(runDemo(os.Args[2:], os.Stdout, os.Stderr))
 	case "doctor":
-		// Free, fast, and BEFORE any spend: see doctor.go for why the checks
+		// Fast, BEFORE any spend, and free unless --derive-model is named (one
+		// call): see doctor.go for why the checks
 		// are ordered the way the audit itself would hit them.
 		os.Exit(runDoctor(os.Args[2:], os.Stdout, os.Stderr))
 	case "mcp":

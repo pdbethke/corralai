@@ -517,8 +517,10 @@ An audit costs real money and real minutes, and it is almost always the
 inside it, the key for the model you assigned is missing, the file has no paired
 test. Discovered one at a time, each of those costs another run, and most of them
 cost money to learn. `doctor` checks
-them all up front for **free** — no model is ever called — in the order the audit
-itself would hit them, so the first `FAIL` is the first thing to fix:
+them all up front for **free**, with one exception you have to ask for: naming
+`--derive-model` makes one small real call to that model, to see that it answers.
+No other check calls a model. They run in the order the audit itself would hit
+them, so the first `FAIL` is the first thing to fix:
 
 ```bash
 corral doctor --code path/to/your/file.py \

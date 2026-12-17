@@ -234,6 +234,12 @@ func runCertifyStandalone(ref string, checkArgv []string, outPath string, net bo
 		status = "fail"
 	}
 	fmt.Fprintf(stdout, "certified %s (%s): %s\n", sha, status, out)
+	if exitCode != 0 && !net {
+		// The record above says the check failed, which is true. It cannot say
+		// whether the missing network is why, so the operator is told it could
+		// be: a clean checkout holds no downloaded dependencies.
+		fmt.Fprintln(stderr, "corral certify: the check had no network. If it fetches its dependencies, run it again with --net")
+	}
 
 	return exitCode
 }

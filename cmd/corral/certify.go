@@ -401,7 +401,7 @@ func runCertify(args []string, run cmdRunner, post buildPoster, jail jailRunner,
 	repoFlag := fs.String("repo", "", "repository (default: git remote.origin.url)")
 	commitFlag := fs.String("commit", "", "commit sha (default: git rev-parse HEAD)")
 	branchFlag := fs.String("branch", "", "branch (default: git rev-parse --abbrev-ref HEAD)")
-	netFlag := fs.Bool("net", true, "allow network inside the jail for the check (use --net=false to lock down; standalone path only)")
+	netFlag := fs.Bool("net", false, "give the check the network inside the jail, for a check that fetches its dependencies (standalone path only; off unless you pass it)")
 	if err := fs.Parse(flagArgs); err != nil {
 		return flagParseExit(err)
 	}

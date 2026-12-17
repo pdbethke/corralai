@@ -212,13 +212,14 @@ Usage:
                                   is running
   corral control seed [flags]     seed one vetted control test into the control-gate store
                                   (--spec-db --owner --goal --target --code-path --test-path --test-file)
-  corral certify [<ref>] [--out <file>] [--net=false] [--produced-by a,b] -- <check-cmd>...
+  corral certify [<ref>] [--out <file>] [--net] [--produced-by a,b] -- <check-cmd>...
                                   certify a change by execution: check out <ref> (default
                                   HEAD) into a jail, run <check-cmd> there, and write a
                                   signed, offline-verifiable record; exits with
                                   <check-cmd>'s own exit code
                                   signs locally (no server) unless --brain is given
-                                  flags: --produced-by a,b   --out <file>   --net=false
+                                  flags: --produced-by a,b   --out <file>
+                                         --net (give the check the network; off without it)
                                          --repo/--commit/--branch (default: read via git)
   corral certify --brain <url> [flags] -- <check-cmd>...
                                   same as above, and also post the signed record to a

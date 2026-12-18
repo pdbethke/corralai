@@ -337,6 +337,8 @@ Usage:
                                   a person's verdict on one finding, as its own entry
   corral review recheck <dir> <hash>#<Rn>
                                   re-run a finding's reproduction on HEAD: still, no longer, or could not run
+                                  refused when the ledger does not verify, or when this run
+                                  holds a key or a root key and cannot check who signed the entry
   corral brief --scope <path> [--changed <base>] [--ledger <dir>] [--json]
                                   the auditor's report: what the record says is still OPEN on
                                   these files, for whoever writes next — the newest scan's

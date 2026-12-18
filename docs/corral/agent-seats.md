@@ -81,6 +81,13 @@ cap and an unmetered seat is refused before any jail, store or model call.
 The cap also counts goal derivation, and a file whose derivation was stopped
 by the cap is excluded as `derive-budget-exhausted`.
 
+An API seat is assumed to report usage, and whether it does is only known
+from its replies: some OpenAI-compatible endpoints leave the usage block out.
+A reply with no token counts is recorded as `not metered`, on any seat. Under
+`--max-tokens` the run makes no further model call after the first such
+reply, and the cost line says the cap could not bound the run. That one call
+has already been made, and any call in flight beside it finishes.
+
 ## Failures are not the model's
 
 A seat that fails because of its environment is classified as a

@@ -567,6 +567,16 @@ func workspaceNoReplay(plug lang.Plugin, inv lang.Invocation, base []string) fun
 	return lang.NoReplayArgv(plug, inv)
 }
 
+// workspaceGradingRewrite is gradingRewrite for a file graded on the
+// workspace substrate: the no-replay rewrite and then the report rewrite, for
+// the file's language and resolved command. Every door that hands a workspace
+// pool a command takes it from here (the scorer, the validator and the
+// rebuild run), so none can leave a half out.
+func workspaceGradingRewrite(in jailWiringInput) func([]string) []string {
+	plug := gradingPlugin(in.langName)
+	return gradingRewrite(plug, in.inv, in.checkArgv, workspaceNoReplay(plug, in.inv, in.checkArgv))
+}
+
 // gradingRewrite is the ONE command rewrite a file's grading hands its runner
 // (advpool.JailScorer and JailValidator CommandRewrite), on every substrate:
 // the shared run cache's no-replay rewrite (gradingRunCache.Rewrite, nil

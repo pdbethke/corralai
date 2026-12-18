@@ -222,8 +222,12 @@ Usage:
                                          --net (give the check the network; off without it)
                                          --repo/--commit/--branch (default: read via git)
   corral certify --brain <url> [flags] -- <check-cmd>...
-                                  same as above, and also post the signed record to a
-                                  brain (report_build) as a tamper-evident build attestation
+                                  a different path from the one above, with no jail: run
+                                  <check-cmd> directly in the current checkout, on this
+                                  machine, with your network and environment, and post
+                                  the result to a brain (report_build), which signs it as
+                                  a tamper-evident build attestation. Setting $CORRAL_BRAIN
+                                  selects this path too. <ref> and --net are not used.
   corral certify --adversarial --code <path> --goal "<text>" [--test <path>] -- <test cmd>
                                   grade a change's own tests: fire the adversarial pool on the
                                   brain, poll to a signed verdict

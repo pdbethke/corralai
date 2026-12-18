@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **`corral review recheck` no longer runs a script from a ledger entry it cannot check.** It read the entry and ran its reproduction script with no check, and under `--substrate workspace` that script runs on your machine: an edited ledger, or an entry someone else appended, had its script run. It now refuses when the ledger does not verify. When your run holds a certify key or was given a root key, it also refuses an entry whose signature it cannot check, and names `CORRALAI_LEDGER_PUBKEY` as the remedy; this is the rule the verdict cache already keeps. A run with no key and no root key still rechecks any entry of an intact ledger (CR-20261214-19).
+
 ## [v1.0.0-rc.39] — 2026-12-18
 
 ### Changed

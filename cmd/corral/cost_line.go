@@ -251,6 +251,15 @@ func budgetLine(b *agentbackend.TokenBudget, underived int) string {
 		return ""
 	}
 	hit, cap, spent, at := b.Exhausted()
+	if b.Blind() {
+		// Not "REACHED": the spend below is less than what was spent, by
+		// every call whose reply left its usage out.
+		line := fmt.Sprintf("  cap: --max-tokens %s COULD NOT BOUND THIS RUN — a model call reported no token usage, so the cap could not see its cost; %d call(s) made, %s tokens reported by the others; every call after that one was refused. Run without --max-tokens, or name a model whose endpoint reports usage", abbreviateTokens(cap), at, abbreviateTokens(spent))
+		if underived > 0 {
+			line += fmt.Sprintf("; %d file(s) never had a goal derived and were not audited (%s)", underived, reposcan.ReasonDeriveBudgetExhausted)
+		}
+		return line
+	}
 	if hit {
 		line := fmt.Sprintf("  cap: --max-tokens %s REACHED — %d call(s) made, %s tokens spent; every call after that was refused; a file whose generator never ran is ungradable for that reason, a writer or critic seat past it was skipped", abbreviateTokens(cap), at, abbreviateTokens(spent))
 		if underived > 0 {

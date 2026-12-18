@@ -121,25 +121,41 @@ func newLedgerCache(dir string, stderr io.Writer) *ledgerCache {
 // intact chain: it holds nothing to check a signature with, and it puts no
 // signature on what it serves.
 func cacheEntries(all []auditpush.LedgerEntry, stderr io.Writer) (served []auditpush.LedgerEntry, scans int, err error) {
-	for _, c := range ledger.VerifyIntegrity(all) {
-		if c.Problem != "" {
-			return nil, 0, fmt.Errorf("the ledger does not verify (%s: %s)", c.File, c.Problem)
-		}
-	}
 	live := auditpush.ScanEntries(all)
-	if len(live) == 0 {
-		return nil, 0, nil
-	}
-	root, _, err := auditpush.ResolveLedgerPubKey("")
+	served, err = entriesThisRunCanCheck(all, live, stderr)
 	if err != nil {
 		return nil, 0, err
+	}
+	return served, len(live), nil
+}
+
+// entriesThisRunCanCheck is the entries of want, each one of all, that this
+// run may act on, by the rule above cacheEntries: none when the chain does
+// not hold, and when the run signs or was given a root key, only those whose
+// signature it can check. It is the one rule for every door that acts on what
+// an entry says rather than showing it: the verdict cache, which re-signs a
+// served verdict, and `review recheck`, which runs an entry's script
+// (CR-20261214-19). An error means none may be acted on.
+func entriesThisRunCanCheck(all, want []auditpush.LedgerEntry, stderr io.Writer) ([]auditpush.LedgerEntry, error) {
+	for _, c := range ledger.VerifyIntegrity(all) {
+		if c.Problem != "" {
+			return nil, fmt.Errorf("the ledger does not verify (%s: %s)", c.File, c.Problem)
+		}
+	}
+	if len(want) == 0 {
+		return nil, nil
+	}
+	var served []auditpush.LedgerEntry
+	root, _, err := auditpush.ResolveLedgerPubKey("")
+	if err != nil {
+		return nil, err
 	}
 	signer, _, err := selectLedgerSigner(stderr)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	if signer == nil && root == nil {
-		return live, len(live), nil
+		return want, nil
 	}
 	trust := ledger.Trust{RootPub: root}
 	var own ed25519.PublicKey
@@ -155,12 +171,12 @@ func cacheEntries(all []auditpush.LedgerEntry, stderr io.Writer) (served []audit
 	for _, c := range ledger.Verify(all, trust) {
 		checked[c.Hash] = c.SigOK && c.Problem == ""
 	}
-	for _, e := range live {
+	for _, e := range want {
 		if checked[e.Hash] || signedByKey(e, own) {
 			served = append(served, e)
 		}
 	}
-	return served, len(live), nil
+	return served, nil
 }
 
 // signedByKey reports whether e's signature over its own hash verifies under

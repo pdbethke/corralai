@@ -369,6 +369,16 @@ func Reported(u Usage, err error) Usage {
 	return u
 }
 
+// Spent reports whether a finished call belongs on the record of what a run
+// spent: it answered, or it failed after the provider reported tokens for it.
+// A provider can bill a call and then fail it, and a cap is charged for that
+// call, so a record that kept only the calls that answered held fewer tokens
+// than the cap was charged (CR-20261214-18). A failure that reported nothing
+// is not a call the record can say anything about.
+func Spent(u Usage, err error) bool {
+	return err == nil || u.InputTokens > 0 || u.OutputTokens > 0
+}
+
 // Admit is Allow with the reason for a refusal: nil when the call may be
 // made, ErrUsageNotReported when the cap could not see an earlier call's
 // spend, ErrTokenBudgetExhausted when the cap is reached. Every door that

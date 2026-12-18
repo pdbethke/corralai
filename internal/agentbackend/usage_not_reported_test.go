@@ -82,3 +82,25 @@ func TestAFailedCallDoesNotBlindTheCap(t *testing.T) {
 		t.Errorf("dialled %d times, blind=%v; want 3 and false", calls, budget.Blind())
 	}
 }
+
+// Spent is the one rule for "this call goes on the record": it answered, or
+// it failed after the provider reported usage for it (CR-20261214-18).
+func TestSpentCountsAnAnswerAndABilledFailureOnly(t *testing.T) {
+	boom := errors.New("529")
+	for _, c := range []struct {
+		name string
+		u    Usage
+		err  error
+		want bool
+	}{
+		{"answered", Usage{InputTokens: 10}, nil, true},
+		{"answered, nothing reported", Usage{}, nil, true},
+		{"failed after billing", Usage{InputTokens: 10, OutputTokens: 1}, boom, true},
+		{"failed, nothing reported", Usage{}, boom, false},
+		{"failed, agent wire with no usage", Usage{Unmetered: true}, boom, false},
+	} {
+		if got := Spent(c.u, c.err); got != c.want {
+			t.Errorf("%s: Spent = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

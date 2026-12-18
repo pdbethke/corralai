@@ -208,13 +208,16 @@ func (d llmDeriver) Derive(ctx context.Context, c reposcan.Candidate, source str
 		{Role: "user", Content: user},
 	}, nil)
 	reply.Usage = d.budget.Settle(reply.Usage, err)
+	// Recorded before the error is returned: a call the provider billed and
+	// then failed was charged to the cap above, and the record must hold the
+	// same tokens (agentbackend.Spent).
+	if d.usage != nil && agentbackend.Spent(reply.Usage, err) {
+		d.usage.add(c.Path, d.model, reply.Usage, time.Since(start))
+	}
 	if err != nil {
 		// Transport/provider failure — the caller turns this into
 		// derive-failed, never ungoaled.
 		return "", false, err
-	}
-	if d.usage != nil {
-		d.usage.add(c.Path, d.model, reply.Usage, time.Since(start))
 	}
 	text := strings.TrimSpace(reply.Content)
 	if text == "" {

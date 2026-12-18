@@ -4,6 +4,7 @@ package agentbackend
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -273,8 +274,8 @@ func AsChatterBudgeted(b Backend, meter *UsageMeter, budget *TokenBudget) agentw
 func (c meteredChatter) Chat(messages []agentworker.Message, tools []any) (agentworker.Message, error) {
 	// The cap is consulted BEFORE the provider is dialled: a refused call
 	// costs nothing and reports nothing to the meter.
-	if !c.budget.Allow() {
-		return agentworker.Message{}, ErrTokenBudgetExhausted
+	if err := c.budget.Admit(); err != nil {
+		return agentworker.Message{}, err
 	}
 	// Timed around the WHOLE call, success or failure: a call that failed
 	// after the provider billed it still cost money and still held a
@@ -286,8 +287,8 @@ func (c meteredChatter) Chat(messages []agentworker.Message, tools []any) (agent
 	// Read off the REPLY rather than stashed on the backend — certify --local
 	// runs up to eight seats against one backend value concurrently, and
 	// per-backend mutable state would race.
+	usage = c.budget.Settle(usage, err)
 	c.meter.AddTimed(usage, wall)
-	c.budget.Charge(usage)
 	return reply, err
 }
 
@@ -322,6 +323,9 @@ type TokenBudget struct {
 	// say WHEN the cap bit rather than only that it did.
 	hit   bool
 	calls int64
+	// blind is set when a call came back with a reply and no token usage
+	// (Settle): the cap cannot see that seat's spend.
+	blind bool
 	// inflight counts admitted calls not yet charged; largest is the
 	// biggest single call charged so far, the reservation for each of them.
 	inflight int64
@@ -344,6 +348,79 @@ func NewTokenBudget(cap int64) *TokenBudget {
 // calling the provider once the run's spend has reached its cap. It wraps
 // nothing: no provider was contacted, no money was spent on the refused call.
 var ErrTokenBudgetExhausted = errors.New("the run's --max-tokens cap is reached; no further model call is made")
+
+// ErrUsageNotReported is returned INSTEAD of calling the provider, under a
+// cap, once a call of this run came back with a reply and no token usage. The
+// cap is charged what replies report, so it cannot bound a seat that reports
+// nothing, and a cap that does not bound is refused rather than left looking
+// like one. It is an ErrTokenBudgetExhausted to errors.Is, so every path that
+// stops a run at its cap stops it here too.
+var ErrUsageNotReported = fmt.Errorf("a model call of this run reported no token usage, so --max-tokens cannot bound it and no further model call is made; run without --max-tokens, or name a model whose endpoint reports usage: %w", ErrTokenBudgetExhausted)
+
+// Reported is u as a meter and a cap must read it. A call that returned a
+// reply and no tokens at all was not measured: every real call sends a
+// prompt, so zero input and zero output is a wire that left its usage out,
+// never a free call. It is marked Unmetered, which a reader renders as "not
+// metered". A failed call is left as it is: it has no usage to report.
+func Reported(u Usage, err error) Usage {
+	if err == nil && u.InputTokens == 0 && u.OutputTokens == 0 {
+		u.Unmetered = true
+	}
+	return u
+}
+
+// Admit is Allow with the reason for a refusal: nil when the call may be
+// made, ErrUsageNotReported when the cap could not see an earlier call's
+// spend, ErrTokenBudgetExhausted when the cap is reached. Every door that
+// makes a model call under the cap asks here and then calls Settle once.
+func (b *TokenBudget) Admit() error {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	blind := b.blind
+	if blind {
+		b.hit = true
+	}
+	b.mu.Unlock()
+	if blind {
+		return ErrUsageNotReported
+	}
+	if !b.Allow() {
+		return ErrTokenBudgetExhausted
+	}
+	return nil
+}
+
+// Settle charges a finished call (its usage and its error, as the backend
+// returned them) and returns the usage as Reported reads it, for the meter. A
+// reply that reported no usage leaves the budget blind: Admit refuses every
+// later call. On a nil budget it only reads the usage, so a run with no cap
+// still records such a call as not metered.
+func (b *TokenBudget) Settle(u Usage, err error) Usage {
+	u = Reported(u, err)
+	if b == nil {
+		return u
+	}
+	if err == nil && u.Unmetered {
+		b.mu.Lock()
+		b.blind = true
+		b.mu.Unlock()
+	}
+	b.Charge(u)
+	return u
+}
+
+// Blind reports whether a call of this run came back with no token usage, so
+// the spend the cap holds is less than what was spent.
+func (b *TokenBudget) Blind() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.blind
+}
 
 // Allow admits one more call, waiting while calls in flight hold the room it
 // would need, and refuses once spent >= cap (see the type's doc for the

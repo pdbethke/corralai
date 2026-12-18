@@ -199,15 +199,15 @@ func (d llmDeriver) Derive(ctx context.Context, c reposcan.Candidate, source str
 	// The cap, exactly as meteredChatter applies it to the grading seats:
 	// checked BEFORE the provider is dialled, so a refused call costs
 	// nothing, and charged after with whatever the reply reported.
-	if !d.budget.Allow() {
-		return "", false, agentbackend.ErrTokenBudgetExhausted
+	if err := d.budget.Admit(); err != nil {
+		return "", false, err
 	}
 	start := time.Now()
 	reply, err := d.b.Chat([]agentbackend.Message{
 		{Role: "system", Content: goalDeriverSystem},
 		{Role: "user", Content: user},
 	}, nil)
-	d.budget.Charge(reply.Usage)
+	reply.Usage = d.budget.Settle(reply.Usage, err)
 	if err != nil {
 		// Transport/provider failure — the caller turns this into
 		// derive-failed, never ungoaled.

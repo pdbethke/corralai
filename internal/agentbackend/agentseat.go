@@ -601,10 +601,12 @@ func newAgentSeat(spec string, opt SeatOptions) (Backend, bool, error) {
 }
 
 // Metered reports whether b reports the token usage of its calls, which is
-// what a --max-tokens cap needs before it can bound a seat. Every API backend
-// does. An agent seat does exactly when its WIRE carries usage: the same
-// agent name is metered on claude-json or codex-jsonl and not on text, so
-// the wire answers, never the agent's name.
+// what a --max-tokens cap needs before it can bound a seat. An API backend is
+// taken to: its wire has a usage block, and an endpoint that leaves it out is
+// only found out by its first reply (TokenBudget.Settle, which then stops the
+// capped run). An agent seat does exactly when its WIRE carries usage: the
+// same agent name is metered on claude-json or codex-jsonl and not on text,
+// so the wire answers, never the agent's name.
 func Metered(b Backend) bool {
 	if a, ok := b.(agentBackend); ok {
 		return a.wire.reportsUsage()

@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **`--max-tokens` no longer lets a run spend without limit on an endpoint that reports no token usage.** Some OpenAI-compatible endpoints leave the usage block out of a reply. Each such call was metered as 0 tokens, so the cap was never reached: 50 calls ran under `--max-tokens 1`. A reply with no token counts is now recorded as `not metered` on any seat, with or without a cap. Under a cap, the run makes no further model call after the first such reply, and the cost line says the cap could not bound the run. That first call is still made, and any call already in flight finishes (CR-20261214-17).
+
 ## [v1.0.0-rc.39] — 2026-12-18
 
 ### Changed

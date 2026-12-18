@@ -9,6 +9,12 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **On `--substrate workspace`, the rebuild run that floors every per-mutant time cap no longer replays a stored Go test result.** It was the one workspace command run without `-count=1`, so a second audit with the same `GOCACHE` timed a replay: 38 ms where the first audit measured 5.4 s, and every mutant's cap was floored on that. It now takes the same rewrite as every other workspace command. Not changed: on a re-audit Go still compiles the probe from its build cache, so the floor times the link and the tests and not a mutant's compile (CR-20261214-12).
+
 ## [v1.0.0-rc.39] — 2026-12-18
 
 ### Changed

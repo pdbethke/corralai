@@ -2812,11 +2812,14 @@ func jobRebuildFloor(ctx context.Context, in jailWiringInput, pool *adequacy.Wor
 		return nil
 	}
 	// The run goes through the rewrite every grading run on this pool takes
-	// (the report flags and the failure hook, built as the scorer's below):
-	// a door that runs a command on the grading jail must, or the floor is
-	// timed on a command no mutant runs.
+	// (workspaceGradingRewrite, the one the scorer and the validator are
+	// handed): a door that runs a command on the grading jail must, or the
+	// floor is timed on a command no mutant runs. It was built here by hand
+	// without the no-replay half, so on a second audit with the same GOCACHE
+	// go replayed a stored result and the floor was the time that took
+	// (CR-20261214-12).
 	cmd := in.checkArgv
-	if rewrite := gradingRewrite(gradingPlugin(in.langName), in.inv, in.checkArgv, nil); rewrite != nil && len(cmd) > 0 {
+	if rewrite := workspaceGradingRewrite(in); rewrite != nil && len(cmd) > 0 {
 		cmd = rewrite(cmd)
 	}
 	took, record, err := rebuildFloor(ctx, pool, plug, codeKey, in.code, cmd, in.testTimeout)
@@ -3133,8 +3136,7 @@ func buildJailWiring(ctx context.Context, in jailWiringInput) (w jailWiring, err
 		// uses the operator's own tool cache (GOCACHE), so it takes the
 		// runner row's no-replay rewrite (workspaceNoReplay) and then the
 		// report flags, through the same door the jail's commands take.
-		plug := gradingPlugin(in.langName)
-		rewrite := gradingRewrite(plug, in.inv, in.checkArgv, workspaceNoReplay(plug, in.inv, in.checkArgv))
+		rewrite := workspaceGradingRewrite(in)
 		w.scorer = advpool.JailScorer{Jail: pool, RepoDir: in.repoDir, BaseFiles: base, MutantTimeout: in.testTimeout, DevTestPath: w.devTestKey, Landing: w.landing, Concurrency: pool.Trees(), Lang: in.langName, Selection: in.selection, SelectionMap: in.selectionMap, FailureParser: failureParser, KillerCmd: killerCmd, FailFast: failFast, EvidenceLines: evidence, CommandRewrite: rewrite}
 		w.validator = advpool.JailValidator{Jail: pool, RepoDir: in.repoDir, BaseFiles: base, DevTestPath: w.devTestKey, Landing: w.landing, CommandRewrite: rewrite}
 		w.jailEnum = advpool.JailEnumerator{Jail: pool, BaseFiles: base}

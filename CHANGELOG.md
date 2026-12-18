@@ -19,6 +19,7 @@ history of any release, `git log v0.3.4..v0.3.5`.
 
 - **The Action's `diff-base` description says what an empty value audits on each event.** It said the input defaults to the PR's base. That holds on a pull request only: a push, a schedule, a manual dispatch or a merge queue has no base branch, so an empty `diff-base` there audits the whole repository, up to 25 files. One section of the reference made the same mistake. What the Action does is unchanged (CR-20261214-09).
 - **The docs no longer say `corral doctor` never calls a model.** It makes one small real call when you name `--derive-model`, as its `-h` has said all along; the README and the getting-started page said it never does. Nothing about `doctor` changed (CR-20261214-10).
+- **`corral -h` no longer says `corral certify --brain` is the jailed check "and also" a post to a brain.** With `--brain` (or `$CORRAL_BRAIN` set) the check runs directly in your current checkout, on your machine, with your network and environment, and with no jail; `<ref>` and `--net` are not used. The help now says so. What the command does is unchanged.
 
 ## [v1.0.0-rc.38] — 2026-12-17
 

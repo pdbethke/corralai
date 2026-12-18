@@ -385,10 +385,10 @@ func runReviewRun(args []string, stdout, stderr io.Writer) int {
 			// nobody finished.
 			return refuseInterrupted(stderr, "corral review")
 		}
-		if verr == nil {
-			// The call answered, so it was made and spent, whether or not
-			// its reply parses below: an unverified review must not read
-			// cheaper than it was.
+		if agentbackend.Spent(vreply.Usage, verr) {
+			// The call answered, or failed after the provider billed it, so
+			// it was made and spent, whether or not its reply parses below:
+			// an unverified review must not read cheaper than it was.
 			addReviewUsage(&r, vreply.Usage)
 		}
 		if verr != nil {

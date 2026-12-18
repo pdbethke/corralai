@@ -75,6 +75,19 @@ func runReviewRecheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "corral review recheck: %v\n", err)
 		return 1
 	}
+	// The script below is run, on the host under --substrate workspace, so
+	// the entry it comes from must be one this run can check: the rule the
+	// verdict cache keeps (entriesThisRunCanCheck). Reading it unchecked ran
+	// the script of an edited ledger (CR-20261214-19).
+	checked, err := entriesThisRunCanCheck(rec.All, []auditpush.LedgerEntry{e}, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "corral review recheck: no script will be run from %s: %v\n", dir, err)
+		return 1
+	}
+	if len(checked) == 0 {
+		fmt.Fprintf(stderr, "corral review recheck: the script of review %.12s will not be run, because this run cannot check who signed that entry. If another key signs this ledger, name its root public key in %s\n", e.Hash, auditpush.LedgerPubKeyEnv)
+		return 1
+	}
 	var f *review.Finding
 	for i := range e.Review.Findings {
 		if e.Review.Findings[i].ID == id {

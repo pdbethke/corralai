@@ -418,12 +418,11 @@ func placeEntry(dir string, e LedgerEntry, prev string, after time.Time, signer 
 			middle = "nocommit"
 		}
 	}
-	if len(middle) > 12 {
-		middle = middle[:12]
-	}
-	if len(tail) > 12 {
-		tail = tail[:12]
-	}
+	// Both parts are text the entry was GIVEN (a scan's commit is whatever
+	// --commit said), so neither goes into a path as it stands: a commit of
+	// `../../../../x` put the entry outside the ledger directory
+	// (CR-20261214-26). The name is a label; the entry inside is unchanged.
+	middle, tail = fileNamePart(middle), fileNamePart(tail)
 	// Gzipped: an entry with its events grain is ~550 KB of text and ~21 KB
 	// compressed (measured on a psf/requests scan, 26×), and DuckDB's
 	// read_json_auto reads .json.gz natively, so the branch pays for the
@@ -452,6 +451,26 @@ func placeEntry(dir string, e LedgerEntry, prev string, after time.Time, signer 
 		return "", fmt.Errorf("auditpush: place ledger entry: %w", err)
 	}
 	return name, nil
+}
+
+// fileNamePart is s as one part of an entry's file name: its first 12
+// bytes, with every byte that is not an ASCII letter, a digit, '_' or '-'
+// written as '_'. So a part can hold no path separator, no dot (and so no
+// `..`) and no NUL, whatever it was given. A hash or a commit id, which is
+// what a part normally is, comes through as it is.
+func fileNamePart(s string) string {
+	if len(s) > 12 {
+		s = s[:12]
+	}
+	b := []byte(s)
+	for i, c := range b {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_', c == '-':
+		default:
+			b[i] = '_'
+		}
+	}
+	return string(b)
 }
 
 // ReadLedgerEntry reads one entry file (plain or gzipped). The parsing is

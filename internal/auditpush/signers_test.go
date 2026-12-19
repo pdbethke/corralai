@@ -190,7 +190,7 @@ func placeForged(t *testing.T, dir string, e LedgerEntry, s LedgerSigner) {
 	if n := len(entries); n > 0 {
 		prev = entries[n-1].Hash
 	}
-	if _, err := placeEntry(dir, e, prev, s); err != nil {
+	if _, err := placeEntry(dir, e, prev, time.Time{}, s); err != nil {
 		t.Fatal(err)
 	}
 }

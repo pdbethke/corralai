@@ -1309,10 +1309,15 @@ func ownTestsRefusal(codePath, why string) error {
 // existing file, that file's bytes as they are now, which every workspace
 // composes the authored block onto. Single-file mode (no repoDir) carries
 // none: auditLanding has already refused a content language there, and a
-// path language's authored test keeps authoredTestPath's own rule.
-func authoredLandingFor(l pairing.Landing, repoDir string, fsPath func(string) string) (advpool.AuthoredLanding, error) {
-	if strings.TrimSpace(repoDir) == "" || l.Path == "" {
+// path language's authored test keeps authoredTestPath's own rule. A new
+// file's landing also carries which of its possible names the checkout
+// already holds (occupiedAuthoredPaths).
+func authoredLandingFor(l pairing.Landing, repoDir string, fsPath func(string) string, codeKey, devTestKey string) (advpool.AuthoredLanding, error) {
+	if strings.TrimSpace(repoDir) == "" {
 		return advpool.AuthoredLanding{}, nil
+	}
+	if l.Path == "" {
+		return advpool.AuthoredLanding{Occupied: occupiedAuthoredPaths(repoDir, codeKey, devTestKey)}, nil
 	}
 	k, err := filepath.Rel(repoDir, fsPath(l.Path))
 	if err != nil || k == ".." || strings.HasPrefix(k, ".."+string(filepath.Separator)) {
@@ -1326,8 +1331,26 @@ func authoredLandingFor(l pairing.Landing, repoDir string, fsPath func(string) s
 			return advpool.AuthoredLanding{}, fmt.Errorf("reading %s, where the authored test lands: %v", l.Path, rerr)
 		}
 		out.Existing = string(b)
+		return out, nil
 	}
+	out.Occupied = occupiedAuthoredPaths(repoDir, codeKey, devTestKey)
 	return out, nil
+}
+
+// occupiedAuthoredPaths is which of the names a new authored test may take
+// (advpool.AuthoredTestCandidates, the one copy of the naming rule) are
+// already files of the checkout. Asked of the disk and on both substrates:
+// the workspace hands the scorer no file map to ask, and a jail's seed can
+// leave out a file the checkout holds. A name that cannot be read is counted
+// as held, so nothing is written where corral could not look.
+func occupiedAuthoredPaths(repoDir, codeKey, devTestKey string) []string {
+	var held []string
+	for _, c := range advpool.AuthoredTestCandidates(codeKey, devTestKey) {
+		if _, err := os.Lstat(filepath.Join(repoDir, filepath.FromSlash(c))); err == nil || !errors.Is(err, os.ErrNotExist) {
+			held = append(held, c)
+		}
+	}
+	return held
 }
 
 // scopeAuditInput is the ONE place a file's audit commands are scoped to the
@@ -3010,7 +3033,7 @@ func buildJailWiring(ctx context.Context, in jailWiringInput) (w jailWiring, err
 			return w, derr
 		}
 		w.codeKey, w.devTestKey = filepath.ToSlash(ck), dk
-		if w.landing, err = authoredLandingFor(in.landing, in.repoDir, in.fsPath); err != nil {
+		if w.landing, err = authoredLandingFor(in.landing, in.repoDir, in.fsPath, w.codeKey, w.devTestKey); err != nil {
 			return w, err
 		}
 
@@ -3178,7 +3201,7 @@ func buildJailWiring(ctx context.Context, in jailWiringInput) (w jailWiring, err
 			return w, derr
 		}
 		w.codeKey, w.devTestKey = filepath.ToSlash(ck), dk
-		if w.landing, err = authoredLandingFor(in.landing, in.repoDir, in.fsPath); err != nil {
+		if w.landing, err = authoredLandingFor(in.landing, in.repoDir, in.fsPath, w.codeKey, w.devTestKey); err != nil {
 			return w, err
 		}
 		// The just-read code/test are authoritative in the map (identical to the

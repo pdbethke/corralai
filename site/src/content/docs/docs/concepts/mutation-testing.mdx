@@ -99,7 +99,7 @@ generation and flaky execution can still vary even with that set held fixed.
 
 Run generated tests in your full suite and review their assertions before adding
 them. Tests that pass alone can interfere through shared state, fixtures or order.
-On **unreleased main, after rc.24**, a per-survivor run with multiple proven tests
+Since **rc.25**, a per-survivor run with multiple proven tests
 also runs the merged authored file once on the unmodified code. Its
 `authored_together` result is `pass`, `fail`, or absent when not checked.
 A failure produces a **warning**; it does not change the individual proven count

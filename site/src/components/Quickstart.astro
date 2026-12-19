@@ -42,7 +42,7 @@ corral certify --local --repo-dir . --code path/to/file.go \
     tests in seven languages (Go, Python, Ruby, JavaScript, TypeScript, PHP
     and Rust) and writes its killing test in <em>your</em> project's harness,
     so go test, pytest, vitest, jest, minitest, RSpec, PHPUnit and cargo
-    test work without configuration. The critic must be a different model
+    test work without configuration. Swift is the eighth language, and the one the sandbox does not run: it is audited only with <code>certify --repo --substrate workspace</code>. The critic must be a different model
     from the writer, or the run refuses. Each seat can be a different <em>vendor</em> (a Gemini fault-planter with a Claude critic is a supported
     run), or a coding-agent CLI you already pay for (<code>claude-code</code>, <code>codex</code>) with no API key at all. <a href="/docs/language-support/">What each language supports →</a>
   </p>

@@ -260,8 +260,23 @@ func SeatModelOf(spec string) string {
 // safe direction for a rule whose failure is a model grading its own work.
 // The two doors used to differ (== against EqualFold), so `MINE` against
 // `mine` was refused by review and let through by certify.
+//
+// It also compares the model's own name, without the route in front of it
+// (routeless): under a pinned gateway a seat keeps the gateway's id,
+// `anthropic/claude-sonnet-5`, where the vendor's own route records
+// `claude-sonnet-5`, so the same model reached as `claude-code:claude-sonnet-5`
+// passed as another and graded its own work (CR-20261214-16). The cost is the
+// same safe direction as the case rule: two different models that two
+// publishers gave one name (`a/llama-3`, `b/llama-3`) are refused as one.
 func SameSeat(a, b string) bool {
-	return strings.EqualFold(SeatModelOf(a), SeatModelOf(b))
+	return strings.EqualFold(routeless(SeatModelOf(a)), routeless(SeatModelOf(b)))
+}
+
+// routeless is a model's name without what says how it is reached: the words
+// before its last slash, a vendor (`anthropic/`), a gateway's publisher
+// (`meta-llama/`) or a registry path (`hf.co/user/`).
+func routeless(model string) string {
+	return model[strings.LastIndexByte(model, '/')+1:]
 }
 
 // SeatNamesAModel reports whether spec identifies an actual MODEL, or only

@@ -3,22 +3,27 @@
 package lang
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// cmdHasWord reports whether any argv word IS name (or a path ending in it,
-// e.g. .venv/bin/pytest). Whole-word only, deliberately: a substring match
-// would fire on `sh -c "pytest ..."`, where appending a flag adds a positional
-// argument to sh — which becomes $0 — instead of an option to the runner.
+// cmdHasWord reports whether cmd runs the program called name: a word that
+// IS name (or a path ending in it, e.g. .venv/bin/pytest) where a program's
+// name stands (programPositions). Whole-word only, deliberately: a substring
+// match would fire on `sh -c "pytest ..."`, where appending a flag adds a
+// positional argument to sh — which becomes $0 — instead of an option to the
+// runner. And at a program's position only: the same word as a make target, a
+// tox environment, a directory or a package (`make pytest`, `tox -e pytest`,
+// `discover -s tests/pytest`, `cargo test -p nextest`) once selected that
+// runner's row, and its flags were appended to a command that is not its
+// (CR-20261214-15).
 func cmdHasWord(cmd []string, name string) bool { return wordIndex(cmd, name) >= 0 }
 
 // wordIndex is the index of the first word in cmd that names name by
 // cmdHasWord's rule, or -1.
 func wordIndex(cmd []string, name string) int {
-	for i, a := range cmd {
-		if a == name || filepath.Base(a) == name || filepath.Base(a) == name+".exe" {
+	for _, i := range programPositions(cmd) {
+		if programName(cmd[i]) == name {
 			return i
 		}
 	}

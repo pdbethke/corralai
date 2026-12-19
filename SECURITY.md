@@ -91,7 +91,7 @@ intended specification. Likewise, a reproduction script's exit status is evidenc
 to inspect, not independent proof that its interpretation is correct.
 
 Generated tests still need human review and execution in the project's full suite.
-On unreleased main, per-survivor runs with multiple proven tests also check the
+Since rc.25, per-survivor runs with multiple proven tests also check the
 merged file once on the unmodified code (`authored_together`). A failure is a
 warning, not a change to the individual proofs, counts or certification status.
 An absent result means not checked; even a pass is not a flakiness guarantee.

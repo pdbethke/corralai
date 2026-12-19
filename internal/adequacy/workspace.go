@@ -206,12 +206,26 @@ func (w *WorkspaceRunner) Verify() error {
 }
 
 // RestoreError is a run whose overlay could not be fully put back: the
-// checkout no longer holds the tree under audit. It is joined onto whatever
-// error the run itself returned (applyRunRestore), so errors.As finds it
-// wherever it rides.
-type RestoreError struct{ Err error }
+// checkout no longer holds the tree under audit. errors.As finds it.
+//
+// It REPLACES the error the run itself returned (applyRunRestore) and does
+// not wrap it. The two were joined, so a run that timed out and then could
+// not be restored still matched ErrTestTimeout, and every caller that asks
+// "did it time out" before anything else (a timed-out mutant is a kill, a
+// timed-out baseline a report) carried on grading in a tree that was not
+// the one under audit (CR-20261214-28). Run is the run's own error, kept
+// for the text only.
+type RestoreError struct {
+	Err error
+	Run error
+}
 
-func (e *RestoreError) Error() string { return e.Err.Error() }
+func (e *RestoreError) Error() string {
+	if e.Run != nil {
+		return e.Err.Error() + " (the run itself ended with: " + e.Run.Error() + ")"
+	}
+	return e.Err.Error()
+}
 func (e *RestoreError) Unwrap() error { return e.Err }
 
 // savedFile is one entry of the apply/restore ledger: the repo-relative path
@@ -220,6 +234,9 @@ type savedFile struct {
 	rel      string
 	original []byte
 	existed  bool
+	// mode is the permission bits the file had, for one that existed: the
+	// restore puts them back with the bytes.
+	mode os.FileMode
 }
 
 // mkdirAllTracking creates dir and any missing ancestors of it, opened
@@ -307,9 +324,30 @@ func (w *WorkspaceRunner) applyFiles(files map[string]string) (restore func() er
 		for i := len(fileLedger) - 1; i >= 0; i-- {
 			s := fileLedger[i]
 			if s.existed {
+				// The original is written back every time, as it always was
+				// (a build that reads mtimes sees every restore). A write
+				// that is REFUSED is a failure only when the file does not
+				// already hold its original bytes: a file the overlay could
+				// not write (0444) refuses the restore's write as well, and
+				// that was reported as a tree that could not be put back
+				// when nothing in it had changed (CR-20261214-30).
 				waitOutGrain(root, s.rel, s.original, w.mtimeGrain)
-				if werr := root.WriteFile(s.rel, s.original, 0o600); werr != nil {
-					errs = append(errs, fmt.Errorf("adequacy: restoring %s: %w", s.rel, werr))
+				if werr := root.WriteFile(s.rel, s.original, s.mode); werr != nil {
+					if cur, cerr := root.ReadFile(s.rel); cerr != nil || !bytes.Equal(cur, s.original) {
+						errs = append(errs, fmt.Errorf("adequacy: restoring %s: %w", s.rel, werr))
+						continue
+					}
+				}
+				// The mode is put back with the bytes. WriteFile keeps the
+				// mode of a file that is there and gives its own argument,
+				// less the umask, to one it creates, so a 0755 file the
+				// command deleted or replaced came back unexecutable.
+				if fi, serr := root.Stat(s.rel); serr != nil {
+					errs = append(errs, fmt.Errorf("adequacy: restoring %s: %w", s.rel, serr))
+				} else if fi.Mode().Perm() != s.mode {
+					if cerr := root.Chmod(s.rel, s.mode); cerr != nil {
+						errs = append(errs, fmt.Errorf("adequacy: restoring the mode of %s: %w", s.rel, cerr))
+					}
 				}
 				continue
 			}
@@ -358,7 +396,15 @@ func (w *WorkspaceRunner) applyFiles(files map[string]string) (restore func() er
 			}
 			dirsCreated = append(dirsCreated, created...)
 		}
-		fileLedger = append(fileLedger, savedFile{rel: rel, original: orig, existed: existed})
+		var mode os.FileMode
+		if existed {
+			fi, serr := root.Stat(rel)
+			if serr != nil {
+				return restore, fmt.Errorf("adequacy: reading the mode of %s: %w", rel, serr)
+			}
+			mode = fi.Mode().Perm()
+		}
+		fileLedger = append(fileLedger, savedFile{rel: rel, original: orig, existed: existed, mode: mode})
 		waitOutGrain(root, rel, []byte(files[rel]), w.mtimeGrain)
 		if werr := root.WriteFile(rel, []byte(files[rel]), 0o600); werr != nil {
 			return restore, fmt.Errorf("adequacy: writing %s: %w", rel, werr)
@@ -503,7 +549,7 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	defer func() {
 		if rerr := restore(); rerr != nil {
 			code = -1
-			err = errors.Join(err, &RestoreError{Err: rerr})
+			err = &RestoreError{Err: rerr, Run: err}
 		}
 	}()
 	if err != nil {
@@ -586,6 +632,12 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	// sandbox.GuardProcess.
 	sandbox.GuardProcess(cmd)
 	runErr := cmd.Run()
+	// Whatever the command left running goes with it, however it ended. A
+	// timeout or a stop line already killed the group; a command that exited
+	// on its own had not, and the background process it left (a watcher, a
+	// dev server, a daemonised build) stayed in the checkout the next mutant
+	// is written to and graded in (CR-20261214-29).
+	sandbox.KillLeftovers(cmd)
 	// Order matters, and this check comes FIRST. Once WaitDelay exists, Wait
 	// can return late for a reason that has nothing to do with the command:
 	// the command exited on its own schedule and a leaked descendant held the

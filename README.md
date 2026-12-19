@@ -14,7 +14,7 @@
 - **`certify`** — by execution. Corral breaks your code on purpose and checks whether your tests notice: it plants faults that violate a stated guarantee, runs **your own suite** against each one in a sandbox, and reports how many it killed — measured, never taken on a model's word.
 - **`review`** — by adversary. A model that has never seen your repository is told to assume the code is wrong and prove it; every claim comes with a script corral runs, a claim that does not reproduce is demoted on the record, a second seat tries to refute what stands, and both seats are graded by what held.
 
-Both write hash-linked entries into a ledger in your own repository, signed when a certify key is configured and unsigned otherwise. Every seat — the one planting faults, the one writing tests, the reviewer, the verifier — can be ranked by the record it leaves. Corral never writes the code. That is what it judges.
+Both write hash-linked entries into a ledger, signed when a certify key is configured and unsigned otherwise: in your own repository for `certify --repo` and `review`, and in the machine ledger under corral's state directory for `certify --local`. Every seat — the one planting faults, the one writing tests, the reviewer, the verifier — can be ranked by the record it leaves. Corral never writes the code. That is what it judges.
 
 **GitHub becomes the record.** A CI runner forgets everything when the job ends. The ledger workflow preserves each recorded verdict as a hash-linked entry on an orphan branch, `corral/ledger`, signed when a certify key is configured. Any DuckDB can read that branch over HTTPS as tables: the weakest files across scans, which model catches faults in which language, cost per audited file, and whose review claims hold. MotherDuck is the same engine over every repository that pushes. `corral ledger verify --pub <trusted-key>` checks retained signatures and links; detecting deletion from the tail requires an external record of the expected head. The repository owner controls the files, so this is tamper evidence, not immutable or guaranteed-complete history. The next run reads earlier faults as the generator's prior, reuses eligible verdicts, and knows which scopes were reviewed. [How it works](https://corralai.dev/docs/how-it-works/) has the query; corral's own record is at [`corral/ledger`](https://github.com/pdbethke/corralai/tree/corral/ledger). Signing proves who wrote an entry, not that its contents are true, so every field in it carries a trust tier, listed in [what each field in the record can be trusted for](docs/corral/record-fields.md).
 
@@ -183,7 +183,7 @@ actually test anything, or do they just pass?* — and answers it by execution:
 - A **test-critic** — always a *different* model, enforced — reads your test
   file next to the code and returns one verdict per test: sound, vacuous (it can
   never fail), or a dead check inside an otherwise real test. The answer is held
-  to a schema by the provider; for Go, Python, PHP and Rust the critic is handed
+  to a schema by the provider; in every language the critic is handed
   every test name and must judge each one, in batches of 20. A review cut short is reported
   as INCOMPLETE, never as clean. Its opinion is carried as **unverified advice;
   it never gates the verdict.**
@@ -286,13 +286,15 @@ project that names tests after *behavior* rather than after the source file
 relying on pairing to find it. Before spending a real run, `corral doctor`
 checks the environment for free — see below.
 
-Go, Python, Ruby, JavaScript, TypeScript, PHP and Rust — the language is
-inferred from `--code`'s extension, each a plugin in `internal/lang`. The
+Go, Python, Ruby, JavaScript, TypeScript, PHP, Rust and Swift — the language is
+inferred from `--code`'s extension, each a plugin in `internal/lang`. Swift is
+the exception to the sandbox: corral's jail does not run it, so a Swift audit
+runs only as `certify --repo --substrate workspace`, on a scratch clone. The
 authored test is written in **your project's own harness** (it is shown your
 existing test file and told to match it). corral recognises the runner from
 your test command — `go test`, gotestsum, pytest, unittest, jest, vitest,
-mocha, `node --test`, RSpec, minitest, PHPUnit, `cargo test`, `cargo nextest`
-— or from the package script behind `npm test`, `yarn test`, `pnpm test` or
+mocha, `node --test`, RSpec, minitest, PHPUnit, `cargo test`, `cargo nextest`,
+`swift test` — or from the package script behind `npm test`, `yarn test`, `pnpm test` or
 `composer test`; `--runner <id>` names it when corral cannot. What corral does with each
 language's tests, runner by runner, and why each gap exists, is on
 [docs/corral/language-support.md](docs/corral/language-support.md) —
@@ -341,8 +343,7 @@ directory, or a `pip install --user`, is invisible there.
 
 > **Whole-repo scanning is not equally strong across those languages.** `certify
 > --local` audits any single file you name — you give it the path, so nothing
-> has to be discovered (a Rust file also needs `--repo-dir` and a separate test
-> file; see [the Rust section](#audit-a-rust-crate-a-cargo-workspace-such-as-warp)). `certify --repo` must first *find* the files, by
+> has to be discovered (a Rust file also needs `--repo-dir`; see [the Rust section](#audit-a-rust-crate-a-cargo-workspace-such-as-warp)). `certify --repo` must first *find* the files, by
 > pairing each source file with its test using naming conventions, and that pairing
 > is much better at some ecosystems than others. On a real Python run that also
 > changes: the one instrumented coverage pass promotes any file the tests
@@ -525,14 +526,23 @@ them, so the first `FAIL` is the first thing to fix:
 ```bash
 corral doctor --code path/to/your/file.py \
   --writer-model anthropic/claude-sonnet-5 --mutant-model anthropic/claude-sonnet-5 \
+  --critic-model google/gemini-3.6-flash \
   -- python -m pytest
 ```
 
 ```
+  models: no registry declared
+    mutant-model:       anthropic/claude-sonnet-5 @ vendor endpoint (vendor/model)
+    writer-model:       anthropic/claude-sonnet-5 @ vendor endpoint (vendor/model)
+    critic-model:       google/gemini-3.6-flash @ vendor endpoint (vendor/model)
   [ok  ] sandbox starts
   [ok  ] toolchain reachable inside the sandbox
-  [FAIL] credential for mutant-generator (claude-sonnet-5)
-         agentbackend: model "claude-sonnet-5" at anthropic needs an Anthropic key — set ANTHROPIC_API_KEY
+  [FAIL] herd accepted by certify's own preflight (mutant-generator=claude-sonnet-5, test-writer=claude-sonnet-5, test-critic=gemini-3.6-flash)
+         seat mutant-generator (--mutant-model "claude-sonnet-5"): agentbackend: model "claude-sonnet-5" at anthropic needs an Anthropic key — set ANTHROPIC_API_KEY
+  [ok  ] code file pairs to a test
+         found path/to/your/test_file.py by convention (sibling)
+
+  … (a list of the coding agents corral is wired into, which never affects the result)
 
 1 check(s) failed — fix these before spending a run.
 ```
@@ -583,8 +593,8 @@ test shows a distinction from one planted fault, not that the original program
 is correct or that the assertion matches its intended specification.
 
 **Review and integrate the tests, do not merge them blindly.** Tests that pass
-alone can interfere through fixtures, global state or execution order. On
-unreleased main after rc.24, per-survivor runs with multiple proven tests also
+alone can interfere through fixtures, global state or execution order. Since
+rc.25, per-survivor runs with multiple proven tests also
 run the merged file once against the unmodified code. `authored_together` is
 `pass`, `fail`, or absent when not checked; a failure warns without changing the
 individual proven count or certification status. A pass is not a flakiness
@@ -639,7 +649,8 @@ Not a slogan — the code refuses to do otherwise.
    checkout**, and the caller — a CI runner, a throwaway tree — *is* the boundary,
    which the scan header says out loud. Provider keys never sit in plaintext or a
    process listing. And what a run keeps is explicit: its ledger entry under the
-   audited repo's own `.corral/ledger/` (`--no-ledger` to skip it), `--push` for a
+   audited repo's own `.corral/ledger/` (`--no-ledger` to skip it; `certify
+   --local` writes to the machine ledger instead, and nothing under the repo), `--push` for a
    warehouse you own, `--attest` for a signed statement a third party can check.
    An entry counts files in skipped or ignored directories and test files rather
    than listing each (`--record-every-file` lists them).
@@ -679,7 +690,7 @@ moves between runs on unchanged code, so a threshold near a healthy value
 fails good work at random. See
 **[docs/corral/github-action.md](docs/corral/github-action.md)**.
 
-**Coverage pre-flight (`--preflight`, CLI only — every language but Rust).** `certify
+**Coverage pre-flight (`--preflight`, CLI only — every language).** `certify
 --repo --preflight` runs the project's test suite **one extra time**, with
 coverage instrumentation, and reports which source files it never touches at
 all — a whole-repo inventory for the cost of one suite run, instead of the
@@ -715,9 +726,12 @@ environment is inherited, one mechanism covers every way those suites are
 actually launched: `rspec`, `rake`, a bare `ruby`, `node --test`, jest's
 workers, vitest, mocha, `npm test`.
 
-**PHP works too, with one disclosed condition.** It is the only one of the six
-pre-flight languages that cannot be instrumented with what a machine already has: PHP reports no
-coverage without a runtime extension (pcov or Xdebug). It still asks nothing of
+**PHP works too, with one disclosed condition.** It cannot be instrumented
+with what a stock install already has: PHP reports no
+coverage without a runtime extension (pcov or Xdebug). (Rust has a condition of
+its own: its pre-flight needs `llvm-profdata` and `llvm-cov`, from the
+toolchain's `llvm-tools` component or on `PATH`, and says so before the suite
+runs when it finds neither.) It still asks nothing of
 the audited *project* — the extension is injected through `PHP_INI_SCAN_DIR`,
 which is why `vendor/bin/phpunit` and `composer test` are instrumented as
 readily as a bare `php`, neither of which would accept a `-d` flag. Without a
@@ -963,18 +977,16 @@ test file was tried in July and inverted a verdict on `requests/adapters.py`
 Coverage finds them; a filename rule cannot.
 
 The same idea reaches the other languages as **evidence pairing**. For Go,
-JavaScript, TypeScript, Ruby, PHP and Rust, a `certify --repo` run lists the
-test units your command collects (a test file, a Go package, a Cargo target),
+JavaScript, TypeScript, Ruby, PHP, Rust and Swift, a `certify --repo` run lists the
+test units your command collects (a test file, a Go package, a Cargo target, a SwiftPM target),
 runs each alone under coverage, and makes a candidate of any source file a
 green unit executed and a test can land beside, even when no naming rule pairs
 it. `--dry-run --evidence` runs that pass for free. It is not universal: mocha,
-minitest and vitest's default forks pool give no unit evidence, and Rust's is
-measured but not yet used for candidacy. What ran on real repositories, and
+minitest and vitest's default forks pool give no unit evidence. What ran on real repositories, and
 what did not, is in
 [docs/corral/evidence-pairing.md](docs/corral/evidence-pairing.md).
 
-Selection uses the same evidence in every language (unreleased; until this
-branch it was Python only). Python reads `pytest-cov`'s per-test contexts; every other language
+Selection uses the same evidence in every language. Python reads `pytest-cov`'s per-test contexts; every other language
 grades a file by the test units its evidence pass saw execute it, plus every
 unit that reported no evidence, since nothing says which files those would
 reach. A runner with no one-unit form (mocha, minitest), a project without
@@ -1316,7 +1328,9 @@ runner. The design, and the week that produced it:
   none of the planted mutants). The summary is printed with the run's verdict
   (`matrix: N test(s) scored, M delete-candidate(s)`). Costly (T
   tests × M mutants extra jail runs) and opt-in for that reason; go + python only
-  today; a delete-candidate is relative to the mutants THIS run happened to plant, not
+  today (every other runner lists what the command runs, not the one test
+  file's tests, so a matrix over its list would offer other files' tests for
+  deletion); a delete-candidate is relative to the mutants THIS run happened to plant, not
   proof a test is dead weight — review before deleting, don't auto-delete on it.
   Python single-file mode: the `--test` filename must follow pytest's discovery
   convention or enumeration finds nothing and the matrix is silently skipped
@@ -1396,7 +1410,7 @@ isolated (under `--substrate workspace`, nothing is: see above):
   can read the start-up environment of your other processes through the
   kernel (measured on macOS 27, 2026-10-13). Do not run it with API keys
   exported in other shells you have open, or use `--jail container`.
-- **`container` backend.** `--jail container` (or `AGENT_EXEC_BACKEND=container`) runs
+- **`container` backend.** `--jail container` (or `CORRALAI_EXEC_BACKEND=container` for `corral certify <ref> -- <cmd>`, which has no `--jail` flag) runs
   the jailed command inside a docker/podman container with `--cap-drop=ALL`,
   `--read-only`, `--network=none`, and pid/memory limits — for hosts without bwrap.
   Refuses to start without `CORRALAI_EXEC_IMAGE` naming the toolchain image, e.g.
@@ -1441,8 +1455,9 @@ the short version for the audit:
   in the scan header. Your suite runs in your checkout with the same scrubbed
   environment, and the caller is the boundary — a CI runner, or a tree you can
   throw away. It is the path for a project whose virtualenv the jail cannot see.
-- **The record is yours.** Every run writes its signed entry into the audited
-  repo's own `.corral/ledger/` (`--no-ledger` to skip); `--push` appends to a
+- **The record is yours.** A `certify --repo` or `review` run writes its entry
+  into the audited repo's own `.corral/ledger/` (`--no-ledger` to skip), and
+  `certify --local` into the machine ledger under corral's state directory; `--push` appends to a
   warehouse you own; `--attest` signs a statement and `--transparency` logs it
   publicly. The last three are off unless named; a write failure never changes
   a verdict or an exit code.
@@ -1516,7 +1531,7 @@ binaries. It is now its own binary, **`corral-wrangler`** — the wrangler is th
 hand who manages the string of horses, and this is the coordinator for the
 agents that share a codebase (`corral` with no subcommand points there).
 Everything above runs without it: `certify` audits in-process, on a laptop or
-a CI runner, and writes its entry to the ledger in your own repository.
+a CI runner, and writes its entry to a ledger you hold (your repository's, or the machine ledger for `certify --local`).
 **Nothing in the brain is required for a verdict, and nothing in it is read by
 one** — an audit's prompts are built from the goal, the code and its symbols, and
 a lesson the brain has learned is not consulted by `certify`. If you want remote

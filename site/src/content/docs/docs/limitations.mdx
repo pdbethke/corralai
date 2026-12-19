@@ -19,13 +19,13 @@ honest version: what it does today, what it can't do yet, and what's next.
   test-writer killed with a test that also passes on your real code, both run.
   The test-writer does **corrective retries**, feeding the compiler's own error
   back on a non-compiling attempt.
-- **Seven languages** — Go, Python, Ruby, JavaScript, TypeScript, PHP and Rust —
-  with the runner read from your test command or its package script. Evidence is
-  uneven and stated plainly: Go and Python are exercised hardest; the others
-  rest on a single third-party repository each so far (Rust on Warp's
-  `crates/fuzzy_match`, PHP on webmozart/assert). The evidence table is in the
-  [README](https://github.com/pdbethke/corralai#readme), and what each runner
-  supports is on [language support](/docs/language-support/).
+- **Eight languages** — Go, Python, Ruby, JavaScript, TypeScript, PHP, Rust and
+  Swift — with the runner read from your test command or its package script.
+  Swift runs only as `certify --repo --substrate workspace`: corral's sandbox
+  does not run it. Evidence is
+  uneven: what has been executed, and on which repositories, is on the record's
+  [Languages page](https://corralai.dev/ledger/languages.html), and what each
+  runner supports is on [language support](/docs/language-support/).
 - **Any seat, any provider, or a subscription.** corral has no default models.
   Each seat is an API model you name or a coding-agent CLI (`claude-code`,
   `codex`, or one you define) running on its own login — or a local model through
@@ -82,7 +82,7 @@ See also [Trust & security](/docs/concepts/trust-and-security/) and `SECURITY.md
   gate rejects thin evidence; it does not turn the exam into an exhaustive audit.
   See [the measurement limits](/docs/concepts/mutation-testing/#what-the-confidence-interval-does-and-does-not-mean).
 - **Individually proven tests are not a merge-ready bundle.** Review their
-  assertions and run them in your full suite. On unreleased main after rc.24,
+  assertions and run them in your full suite. Since rc.25,
   per-survivor runs with multiple proven tests also check the merged file once.
   `authored_together: fail` warns without changing the individual proven count or
   certification status; an absent field means not checked. Passing once does not
@@ -127,18 +127,18 @@ Named, so they are not discovered one paid run at a time:
 - **One language per explicit test command** on `certify --repo`: a command after
   `--` grades every file, so it is refused when the scan spans more than one
   language. Omit it, or narrow the scan with `--path`.
-- **Rust:** a source whose tests are an inline `#[cfg(test)] mod tests { … }`
-  block cannot be audited yet (corral would have to compose its test into the
-  source file itself); it must declare its test module in a separate file. Rust
-  also has no fail-fast flag verified, no salvage of a partly failing authored
-  test and no coverage pre-flight.
-- **Coverage-guided test selection** — grading each file against only the tests
-  that execute it — is Python-only. Every other language grades against the
-  test command you give.
-- **The tests×mutants matrix (`--matrix`) is Go and Python only.**
-- **The critic must judge every test only in Go, Python, PHP and Rust**, where
-  corral can list a file's tests statically; in JavaScript, TypeScript and Ruby
-  it judges the tests it chooses to name.
+- **Rust:** a source whose test-module declaration names a file outside the
+  repository cannot be audited (`--dry-run` lists it as excluded, reason
+  `test-landing-not-built`). Inline `mod tests { … }` blocks and separate test
+  files are both audited, with `--repo-dir`. `cargo test` has no
+  stop-at-first-failure flag; `cargo nextest` has one.
+- **Test selection** — grading each file against only the tests that execute
+  it — needs a runner that can run one test unit alone. mocha and minitest
+  cannot, and a Python project needs `pytest-cov`; without it the file is
+  graded against the whole test command, and the record says why.
+- **The tests×mutants matrix (`--matrix`) is Go and Python only.** Every other
+  runner lists what the command runs, not the one test file's tests, so a
+  matrix over its list would offer other files' tests for deletion.
 - **Repository scans pair by convention and coverage, and some projects defeat
   both.** A project that names tests after behavior rather than after source
   files pairs poorly: `expressjs/express` pairs **zero** files by convention, and
@@ -190,10 +190,8 @@ From the [roadmap](https://github.com/pdbethke/corralai/blob/main/ROADMAP.md)
 - **Wider pairing by default.** Coverage-derived pairing ships, but needs
   `--preflight` to have run; a repository audited without coverage still falls
   back to filenames.
-- **The runner table's remaining phases**: static test lists for JavaScript,
-  TypeScript and Ruby, Rust fail-fast and salvage verified against real runs,
-  `cargo llvm-cov` for Rust coverage, and per-test coverage selection beyond
-  Python.
+- **The gaps the runner table still lists**, each with its reason, on
+  [language support](/docs/language-support/).
 - **Cost governance.** Dollar estimates before a run, and caps per role or model.
 - **Many audits at once** — scheduled, isolated, fair.
 - **A review cockpit** docked beside the diff.

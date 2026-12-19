@@ -5,7 +5,10 @@ package lang
 import (
 	"bytes"
 	"encoding/json"
+	"path"
+	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // jestRunCache is the jest row's EvidenceCache: one cache directory that a
@@ -83,7 +86,7 @@ func jestCacheUnsupported(argv []string, read func(rel string) ([]byte, error)) 
 		return "the command sets jest's cache itself"
 	case hasFlag(words, jestSelectingOptions...) || shortBundleSets(words, jestShortFlags, "fo"):
 		return "the command chooses its tests from jest's records of earlier runs or from version control"
-	case jestUsesTSJest(read):
+	case jestUsesTSJestIn(read, jestProjectDirs(argv)):
 		return "the project uses ts-jest, whose cache key leaves out the files a file imports"
 	}
 	return ""
@@ -96,11 +99,14 @@ func jestCacheUnsupported(argv []string, read func(rel string) ([]byte, error)) 
 // hold). A package.json that does not parse as JSON counts as naming it if
 // its text holds the name: refusing a cache costs time, sharing one wrongly
 // costs a verdict.
-func jestUsesTSJest(read func(rel string) ([]byte, error)) bool {
-	if _, err := read("node_modules/ts-jest/package.json"); err == nil {
+//
+// dir is the directory looked in, relative to the tree's root ("" for the
+// root itself).
+func jestUsesTSJest(read func(rel string) ([]byte, error), dir string) bool {
+	if _, err := read(path.Join(dir, "node_modules/ts-jest/package.json")); err == nil {
 		return true
 	}
-	b, err := read("package.json")
+	b, err := read(path.Join(dir, "package.json"))
 	if err != nil {
 		return false
 	}
@@ -117,6 +123,52 @@ func jestUsesTSJest(read func(rel string) ([]byte, error)) bool {
 		}
 	}
 	return false
+}
+
+// jestUsesTSJestIn is jestUsesTSJest over every directory in dirs.
+func jestUsesTSJestIn(read func(rel string) ([]byte, error), dirs []string) bool {
+	for _, d := range dirs {
+		if jestUsesTSJest(read, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// jestProjectDirs is where a jest command's project may be, relative to the
+// tree's root: the root, and every directory the command names, with each
+// directory above it. The root alone missed a project that sits below it
+// (web/, packages/app/) and is pointed at by --rootDir, --config, --projects,
+// a test path, or jest's own path under the project's node_modules: its
+// package.json named ts-jest and the cache was shared (CR-20261214-31).
+//
+// Every word is read as a path, a flag's `=value` included, because which
+// words are paths depends on options this does not parse; a word that is no
+// path names directories the tree does not hold, and reading them finds
+// nothing. A directory the command does not name is not looked in: the tree
+// reader reads a file by name and lists nothing.
+func jestProjectDirs(argv []string) []string {
+	dirs := []string{""}
+	seen := map[string]bool{"": true}
+	for _, w := range argv {
+		if strings.HasPrefix(w, "-") {
+			_, v, ok := strings.Cut(w, "=")
+			if !ok {
+				continue
+			}
+			w = v
+		}
+		if w == "" || path.IsAbs(w) {
+			continue
+		}
+		for d := path.Clean(filepath.ToSlash(w)); d != "." && d != ".." && !strings.HasPrefix(d, "../"); d = path.Dir(d) {
+			if !seen[d] {
+				seen[d] = true
+				dirs = append(dirs, d)
+			}
+		}
+	}
+	return dirs
 }
 
 // jestNoTestOptions make jest run no test: it lists, prints its config or

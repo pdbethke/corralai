@@ -106,6 +106,15 @@ const authoredTestCollisionLimit = 10
 type AuthoredLanding struct {
 	pairing.Landing
 	Existing string
+	// Occupied names the candidate paths for a NEW authored test file
+	// (AuthoredTestCandidates) that the checkout already holds, as the door
+	// read them off the disk. authoredTestPath steps past them as it steps
+	// past a file in BaseFiles. It is carried for the same reason Existing
+	// is: on the workspace substrate BaseFiles is empty, so the rule saw no
+	// file there and named the developer's own tests/test_x_corral.py, which
+	// the run then replaced with corral's test for its length
+	// (CR-20261214-13). Unused by an Into landing, which names its file.
+	Occupied []string
 }
 
 // AppendTo is the file an authored test must be appended to — the landing's
@@ -198,25 +207,36 @@ func authoredTestPath(l AuthoredLanding, codePath, devTestPath string, base map[
 		return l.Path
 	}
 	fallback := advPoolTestPath(codePath)
+	for _, q := range AuthoredTestCandidates(codePath, devTestPath) {
+		if q == "" || q == devTestPath || q == codePath || slices.Contains(l.Occupied, q) {
+			continue
+		}
+		if _, exists := base[q]; !exists {
+			return q
+		}
+	}
+	return fallback
+}
+
+// AuthoredTestCandidates is every path authoredTestPath may give a new
+// authored test file beside devTestPath, in the order it tries them: the
+// marked name, then the marked name numbered 1 to
+// authoredTestCollisionLimit-1. Exported so the door that holds the checkout
+// can say which of them are already files (AuthoredLanding.Occupied) without
+// a second copy of the naming rule. Nil when there is no dev test or no
+// plugin, where authoredTestPath answers advPoolTestPath.
+func AuthoredTestCandidates(codePath, devTestPath string) []string {
 	if strings.TrimSpace(devTestPath) == "" {
-		return fallback
+		return nil
 	}
 	p, err := pluginFor(codePath)
 	if err != nil {
-		return fallback
+		return nil
 	}
 
 	dir := filepath.Dir(devTestPath)
 	ext := filepath.Ext(codePath)
 	stem := strings.TrimSuffix(filepath.Base(codePath), ext)
-
-	taken := func(q string) bool {
-		if q == "" || q == devTestPath || q == codePath {
-			return true
-		}
-		_, exists := base[q]
-		return exists
-	}
 
 	// WHICH of the plugin's conventions the project actually uses is read
 	// off the dev test itself: when its basename contains the code stem
@@ -230,6 +250,7 @@ func authoredTestPath(l AuthoredLanding, codePath, devTestPath string, base map[
 	// the stem (a hand-mapped, unconventional pairing) falls back to the
 	// plugin's rank-0 form as before.
 	devBase := filepath.Base(devTestPath)
+	var out []string
 	for i := 0; i < authoredTestCollisionLimit; i++ {
 		marker := authoredTestMarker
 		if i > 0 {
@@ -250,18 +271,16 @@ func authoredTestPath(l AuthoredLanding, codePath, devTestPath string, base map[
 			// Every other path language's primary rule is a sibling, whose
 			// directory is the synthetic source's own, so for them this is
 			// the path it always was (Rust lands Into a file, returned
-			// above).
+			// by authoredTestPath before it asks).
 			c, ok := pairing.Primary(p.TestRules(), filepath.Join(dir, stem+marker+ext))
 			if !ok {
-				return fallback
+				return out
 			}
 			pick = filepath.Join(dir, filepath.Base(c.Path))
 		}
-		if got := filepath.ToSlash(pick); !taken(got) {
-			return got
-		}
+		out = append(out, filepath.ToSlash(pick))
 	}
-	return fallback
+	return out
 }
 
 // markStem returns devBase with marker appended to the code stem where the

@@ -274,7 +274,11 @@ CREATE TABLE IF NOT EXISTS corral_audits (
   seat_evidence               VARCHAR,
   files                       INTEGER,
   run_cache                   VARCHAR,
-  cap_floor                   VARCHAR
+  cap_floor                   VARCHAR,
+  selection_unreported        INTEGER,
+  selection_excluded          INTEGER,
+  selection_excluded_red      VARCHAR,
+  authored_fallback           VARCHAR
 );`
 
 // The mutant grain's outcome CHECK is the same discipline scan_files'
@@ -497,6 +501,16 @@ var corralAuditsMigrationCols = []struct{ name, ddl string }{
 	// Where the file's per-mutant cap took its floor from (Row.CapFloor).
 	// NULL on every row before it and on a file with no floor source.
 	{"cap_floor", "cap_floor VARCHAR"},
+	// The four selection disclosures the ledger row carried and the
+	// warehouse dropped (CR-20261214-20): how many selected units reported
+	// no evidence, how many failing units the baseline retry left out and
+	// which of them the evidence pass had run green, and why the authored
+	// pass ran the whole command. NULL on every row before them and on a row
+	// with nothing to say.
+	{"selection_unreported", "selection_unreported INTEGER"},
+	{"selection_excluded", "selection_excluded INTEGER"},
+	{"selection_excluded_red", "selection_excluded_red VARCHAR"},
+	{"authored_fallback", "authored_fallback VARCHAR"},
 }
 
 // The other four tables are NEW at schema_version 2, so nothing predates
@@ -1354,8 +1368,9 @@ func insertFileRow(tx *sql.Tx, uid string, now time.Time, r Row) error {
 	    symbols, symbols_probed, decisions, decisions_probed,
 	    mutants_unplaced, mutants_unmeasured, mutants_duplicate, writer_attempts,
 	    challenger_mutants, challenger_survived_writer, challenger_survived_shadow, challenger_union, challenger_shared,
-	    priors_applied, prior_digest, computed_at, mutants_from, authored_landing, baseline_flaky, seat_tools, covering_units, seat_providers, seated_by, seat_evidence, files, run_cache, cap_floor
-	  ) VALUES (`+placeholders(110)+`)`, // #nosec G202 -- placeholders(n) emits only "?, ?, …" for a constant count; every value is a bound parameter and no external input reaches the SQL text
+	    priors_applied, prior_digest, computed_at, mutants_from, authored_landing, baseline_flaky, seat_tools, covering_units, seat_providers, seated_by, seat_evidence, files, run_cache, cap_floor,
+	    selection_unreported, selection_excluded, selection_excluded_red, authored_fallback
+	  ) VALUES (`+placeholders(114)+`)`, // #nosec G202 -- placeholders(n) emits only "?, ?, …" for a constant count; every value is a bound parameter and no external input reaches the SQL text
 		uid, now, r.Repo, r.Commit, r.Path, r.Lang,
 		killRate, r.Survivors, r.ProvenMissed,
 		r.TimedOut, r.TestWriterFailed, r.PoolTestUnsound,
@@ -1389,6 +1404,7 @@ func insertFileRow(tx *sql.Tx, uid string, now time.Time, r Row) error {
 		r.PriorsApplied, nullIfEmpty(r.PriorDigest), nullTime(r.ComputedAt), nullIfEmpty(r.MutantsFrom),
 		nullIfEmpty(r.AuthoredLanding), nullIfEmpty(r.BaselineFlaky), nullIfEmpty(r.SeatTools), r.CoveringUnits,
 		nullIfEmpty(r.SeatProviders), nullIfEmpty(r.SeatedBy), nullIfEmpty(r.SeatEvidence), nullIfZeroInt(r.Files), nullIfEmpty(r.RunCache), nullIfEmpty(r.CapFloor),
+		nullIfZeroInt(r.SelectionUnreported), nullIfZeroInt(r.SelectionExcluded), nullIfEmpty(r.SelectionExcludedRed), nullIfEmpty(r.AuthoredFallback),
 	)
 	if err != nil {
 		return fmt.Errorf("auditpush: insert %s: %w", r.Path, err)

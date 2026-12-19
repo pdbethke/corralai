@@ -188,10 +188,12 @@ func AppendLedgerEntry(dir string, e LedgerEntry, signer LedgerSigner) (string, 
 	// parent, and the new entry's signature then vouches for a tampered
 	// predecessor — corral extending, and signing, a chain a verifier would
 	// already refuse. Found by a cold review, 2026-09-08 (R6).
-	prev := ""
-	if existing, err := ReadLedgerDir(dir); err != nil {
+	prev, after := "", time.Time{}
+	existing, err := ReadLedgerDir(dir)
+	if err != nil {
 		return "", err
-	} else if n := len(existing); n > 0 {
+	}
+	if n := len(existing); n > 0 {
 		// The WHOLE chain, not just the head. Re-hashing only the head let a
 		// chain with an edited middle entry be extended and signed while the
 		// error text this would have printed spoke of "a chain that is
@@ -200,12 +202,22 @@ func AppendLedgerEntry(dir string, e LedgerEntry, signer LedgerSigner) (string, 
 		if err := RequireIntactChain(dir); err != nil {
 			return "", fmt.Errorf("%w — refusing to append, which would sign this chain as the new entry's history", err)
 		}
-		prev = existing[n-1].Hash
+		prev, after = existing[n-1].Hash, existing[n-1].Pushed
 		if err := requireRegisteredSigner(existing, signer); err != nil {
 			return "", err
 		}
 	}
-	return placeEntry(dir, e, prev, signer)
+	// An entry that names another must name one THIS chain holds. `ledger
+	// append` re-links an entry here, which re-hashes it, so a review
+	// carried from another ledger arrives under a new hash and its
+	// adjudication, carried next, still names the old one. Placed, that
+	// adjudication made the chain fail verification, and the check below
+	// then refused every later writer (CR-20261214-22). Refused here the
+	// chain stays as it was.
+	if why := ledger.DanglingRef(existing, e); why != "" {
+		return "", fmt.Errorf("auditpush: refusing to append to %s: %s. An entry carried from another ledger is re-hashed as it is linked here, so one that names it must be made against its hash in THIS ledger (the name `corral ledger append` printed for it): run `corral review adjudicate` or `corral ledger retract` on this directory instead of appending the old entry", dir, why)
+	}
+	return placeEntry(dir, e, prev, after, signer)
 }
 
 // lockLedgerDir takes dir's exclusive writer lock and returns its release.
@@ -283,10 +295,14 @@ func requireRegisteredSigner(existing []LedgerEntry, signer LedgerSigner) error 
 	return fmt.Errorf("auditpush: key %s is not registered on this ledger, so the verifier would refuse its entries; register it with `corral ledger signer add` (signed by the root key) first", id)
 }
 
+// ledgerNow is the clock an entry's placement time is read from; a variable
+// so a test can place entries under a clock that runs backwards.
+var ledgerNow = time.Now
+
 // placeEntry hashes, signs and writes e linked to prev. It is the one
 // writer of entry files: AppendLedgerEntry links to the head, and
 // WriteCheckpoint places a genesis.
-func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (string, error) {
+func placeEntry(dir string, e LedgerEntry, prev string, after time.Time, signer LedgerSigner) (string, error) {
 	if p := EntryShapeProblem(e); p != "" {
 		return "", fmt.Errorf("auditpush: refusing to place %s", p)
 	}
@@ -311,7 +327,18 @@ func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (st
 	// whatever clock it was first written under. The run's own time is on
 	// the bundle (Scan.StartedAt); the uid keeps the identity the first
 	// push minted.
-	e.Pushed = time.Now().UTC().Truncate(time.Microsecond)
+	//
+	// "By construction" has to include the clock. Readers order the chain
+	// by Pushed, so an entry placed by a machine whose clock is behind the
+	// one that wrote the head sorted BEFORE the head it links to: every
+	// reader then found a broken chain and every writer was refused
+	// (CR-20261214-21). An entry is therefore never placed at or before its
+	// parent's Pushed (after): it takes the next microsecond instead, and
+	// the clock is believed only when it is ahead.
+	e.Pushed = ledgerNow().UTC().Truncate(time.Microsecond)
+	if !e.Pushed.After(after) {
+		e.Pushed = after.UTC().Truncate(time.Microsecond).Add(time.Microsecond)
+	}
 	if e.IsScan() && e.Bundle.Scan != (ScanRow{}) {
 		// The uid derives from the scan row and THIS Pushed — the promise
 		// RecomputeScanUID makes — so an entry re-linked elsewhere is
@@ -368,10 +395,14 @@ func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (st
 	// The file name: the placement time, then what the entry is about — a
 	// scan's commit and uid, a retraction's target, a checkpoint's replaced
 	// head — so a directory listing reads as the chain does.
-	middle, tail := "", ""
+	middle, tail, own := "", "", ""
 	switch e.Kind {
 	case KindRetract:
-		middle, tail = "retract", e.Retracts
+		// Its target, so the listing says what it retracts, and then its
+		// own hash: an entry can be retracted, restored and retracted
+		// again, and two retractions of one target placed inside one second
+		// shared a name, so the second was refused ("already exists").
+		middle, tail, own = "retract", e.Retracts, e.Hash
 	case KindCheckpoint:
 		middle, tail = "checkpoint", e.Checkpoint.Head
 	case KindSigner:
@@ -391,11 +422,13 @@ func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (st
 			middle = "nocommit"
 		}
 	}
-	if len(middle) > 12 {
-		middle = middle[:12]
-	}
-	if len(tail) > 12 {
-		tail = tail[:12]
+	// Both parts are text the entry was GIVEN (a scan's commit is whatever
+	// --commit said), so neither goes into a path as it stands: a commit of
+	// `../../../../x` put the entry outside the ledger directory
+	// (CR-20261214-26). The name is a label; the entry inside is unchanged.
+	middle, tail = fileNamePart(middle), fileNamePart(tail)
+	if own != "" {
+		tail += "-" + fileNamePart(own)
 	}
 	// Gzipped: an entry with its events grain is ~550 KB of text and ~21 KB
 	// compressed (measured on a psf/requests scan, 26×), and DuckDB's
@@ -425,6 +458,26 @@ func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (st
 		return "", fmt.Errorf("auditpush: place ledger entry: %w", err)
 	}
 	return name, nil
+}
+
+// fileNamePart is s as one part of an entry's file name: its first 12
+// bytes, with every byte that is not an ASCII letter, a digit, '_' or '-'
+// written as '_'. So a part can hold no path separator, no dot (and so no
+// `..`) and no NUL, whatever it was given. A hash or a commit id, which is
+// what a part normally is, comes through as it is.
+func fileNamePart(s string) string {
+	if len(s) > 12 {
+		s = s[:12]
+	}
+	b := []byte(s)
+	for i, c := range b {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_', c == '-':
+		default:
+			b[i] = '_'
+		}
+	}
+	return string(b)
 }
 
 // ReadLedgerEntry reads one entry file (plain or gzipped). The parsing is
@@ -572,10 +625,13 @@ func WriteRetraction(dir, target, reason string, signer LedgerSigner) (string, e
 	if hash == "" {
 		return "", fmt.Errorf("auditpush: no entry %q in %s", target, dir)
 	}
-	for _, e := range entries {
-		if e.Kind == KindRetract && e.Retracts == hash {
-			return "", fmt.Errorf("auditpush: %.12s is already retracted", hash)
-		}
+	// "Already retracted" is the RULE's answer (ledger.Retracted), not "some
+	// retraction names it": a retraction that was itself retracted is not in
+	// force, and the entry it named is live again, so it can be retracted
+	// again. Asking the second question refused the redo of an entry every
+	// reader showed as live (CR-20261214-27).
+	if _, ok := ledger.Retracted(entries)[hash]; ok {
+		return "", fmt.Errorf("auditpush: %.12s is already retracted", hash)
 	}
 	return AppendLedgerEntry(dir, LedgerEntry{Kind: KindRetract, Retracts: hash, Reason: reason}, signer)
 }
@@ -734,7 +790,7 @@ func WriteCheckpoint(dir string, signer LedgerSigner, rootPub ed25519.PublicKey)
 		}
 	}
 	cp := LedgerEntry{Kind: KindCheckpoint, Checkpoint: &Checkpoint{Head: head.Hash, Entries: len(entries), Through: head.Pushed, Signers: carried}}
-	name, err := placeEntry(dir, cp, "", signer)
+	name, err := placeEntry(dir, cp, "", time.Time{}, signer)
 	if err != nil {
 		return "", 0, err
 	}

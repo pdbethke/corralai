@@ -236,7 +236,7 @@ func walk(entries []Entry, t Trust, integrityOnly bool) ([]ChainCheck, *SignerSe
 		case e.Kind == KindCheckpoint:
 			c.Note = fmt.Sprintf("chain begins at a checkpoint: %d earlier entries (through %s, head %.12s) are not present", e.Checkpoint.Entries, e.Checkpoint.Through.UTC().Format("2006-01-02"), e.Checkpoint.Head)
 		case e.Kind == KindRetract && !seen[e.Retracts]:
-			c.Problem = fmt.Sprintf("retracts %.12s, which is not an earlier entry of this chain", e.Retracts)
+			c.Problem = danglingRef(e)
 		case e.Kind == KindRetract:
 			c.Note = fmt.Sprintf("retracts %.12s: %s", e.Retracts, e.Reason)
 		case e.Kind == KindReview:
@@ -248,7 +248,7 @@ func walk(entries []Entry, t Trust, integrityOnly bool) ([]ChainCheck, *SignerSe
 			// an adjudication naming a scan — or another adjudication —
 			// passed as though a finding had been ruled on. A ruling on
 			// something that has no findings is not a ruling.
-			c.Problem = "an adjudication of a finding whose review is not an earlier entry of this chain"
+			c.Problem = danglingRef(e)
 		case e.Kind == KindAdjudication:
 			c.Note = fmt.Sprintf("%s %s by %s: %s", e.Adjudication.Verdict, shortRef(e.Adjudication.Adjudicates), e.Adjudication.By, e.Adjudication.Reason)
 		}
@@ -316,4 +316,42 @@ func shortRef(ref string) string {
 		return h
 	}
 	return h + "#" + id
+}
+
+// danglingRef is the Problem of an entry that names an entry its chain does
+// not hold before it: a retraction's target, an adjudication's review. One
+// wording for the verifier and for the writer that refuses to place such an
+// entry (DanglingRef).
+func danglingRef(e Entry) string {
+	if e.Kind == KindRetract {
+		return fmt.Sprintf("retracts %.12s, which is not an earlier entry of this chain", e.Retracts)
+	}
+	return "an adjudication of a finding whose review is not an earlier entry of this chain"
+}
+
+// DanglingRef says why e cannot be placed after chain, "" when it can: a
+// retraction must name an entry of chain, and an adjudication a REVIEW of
+// chain. It is the verifier's own rule (Verify refuses a chain that holds
+// such an entry), asked BEFORE the entry is written, because afterwards the
+// chain does not verify and no writer may extend it. An entry of any other
+// kind names no other entry.
+func DanglingRef(chain []Entry, e Entry) string {
+	var target string
+	switch {
+	case e.Kind == KindRetract:
+		target = e.Retracts
+	case e.Kind == KindAdjudication && e.Adjudication != nil:
+		target, _, _ = strings.Cut(e.Adjudication.Adjudicates, "#")
+	default:
+		return ""
+	}
+	for _, c := range chain {
+		if c.Hash == target && (e.Kind == KindRetract || c.Kind == KindReview) {
+			return ""
+		}
+	}
+	if e.Kind == KindAdjudication {
+		return fmt.Sprintf("%s (it names %.12s)", danglingRef(e), target)
+	}
+	return danglingRef(e)
 }

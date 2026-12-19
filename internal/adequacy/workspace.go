@@ -206,12 +206,26 @@ func (w *WorkspaceRunner) Verify() error {
 }
 
 // RestoreError is a run whose overlay could not be fully put back: the
-// checkout no longer holds the tree under audit. It is joined onto whatever
-// error the run itself returned (applyRunRestore), so errors.As finds it
-// wherever it rides.
-type RestoreError struct{ Err error }
+// checkout no longer holds the tree under audit. errors.As finds it.
+//
+// It REPLACES the error the run itself returned (applyRunRestore) and does
+// not wrap it. The two were joined, so a run that timed out and then could
+// not be restored still matched ErrTestTimeout, and every caller that asks
+// "did it time out" before anything else (a timed-out mutant is a kill, a
+// timed-out baseline a report) carried on grading in a tree that was not
+// the one under audit (CR-20261214-28). Run is the run's own error, kept
+// for the text only.
+type RestoreError struct {
+	Err error
+	Run error
+}
 
-func (e *RestoreError) Error() string { return e.Err.Error() }
+func (e *RestoreError) Error() string {
+	if e.Run != nil {
+		return e.Err.Error() + " (the run itself ended with: " + e.Run.Error() + ")"
+	}
+	return e.Err.Error()
+}
 func (e *RestoreError) Unwrap() error { return e.Err }
 
 // savedFile is one entry of the apply/restore ledger: the repo-relative path
@@ -535,7 +549,7 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	defer func() {
 		if rerr := restore(); rerr != nil {
 			code = -1
-			err = errors.Join(err, &RestoreError{Err: rerr})
+			err = &RestoreError{Err: rerr, Run: err}
 		}
 	}()
 	if err != nil {

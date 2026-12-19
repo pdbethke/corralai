@@ -368,7 +368,8 @@ func readFileRows(db *sql.DB, where string, args ...any) ([]Row, error) {
 		symbols, symbols_probed, decisions, decisions_probed,
 		mutants_unplaced, mutants_unmeasured, mutants_duplicate, writer_attempts,
 		challenger_mutants, challenger_survived_writer, challenger_survived_shadow, challenger_union, challenger_shared,
-		priors_applied, prior_digest, computed_at, mutants_from, authored_landing, baseline_flaky, seat_tools, covering_units, seat_providers, seated_by, seat_evidence, files, run_cache, cap_floor
+		priors_applied, prior_digest, computed_at, mutants_from, authored_landing, baseline_flaky, seat_tools, covering_units, seat_providers, seated_by, seat_evidence, files, run_cache, cap_floor,
+		selection_unreported, selection_excluded, selection_excluded_red, authored_fallback
 	   FROM corral_audits WHERE `+where, args...) // #nosec G202 -- where is a constant clause from readGrains; every value is a bound parameter
 	if err != nil {
 		return nil, err
@@ -405,6 +406,8 @@ func readFileRows(db *sql.DB, where string, args ...any) ([]Row, error) {
 		var coveringTests, coveringUnits sql.NullInt64
 		var files sql.NullInt64
 		var runCache, capFloor sql.NullString
+		var selectionUnreported, selectionExcluded sql.NullInt64
+		var selectionExcludedRed, authoredFallback sql.NullString
 		var mutantsFrom, authoredLanding, baselineFlaky, seatTools, seatProviders, seatedBy, seatEvidence sql.NullString
 		var computedAt sql.NullTime
 		var importOnly sql.NullBool
@@ -436,6 +439,7 @@ func readFileRows(db *sql.DB, where string, args ...any) ([]Row, error) {
 			&mutantsUnplaced, &mutantsUnmeasured, &mutantsDuplicate, &writerAttempts,
 			&chMutants, &chSurvW, &chSurvS, &chUnion, &chShared,
 			&priorsApplied, &priorDigest, &computedAt, &mutantsFrom, &authoredLanding, &baselineFlaky, &seatTools, &coveringUnits, &seatProviders, &seatedBy, &seatEvidence, &files, &runCache, &capFloor,
+			&selectionUnreported, &selectionExcluded, &selectionExcludedRed, &authoredFallback,
 		); err != nil {
 			return nil, err
 		}
@@ -512,6 +516,8 @@ func readFileRows(db *sql.DB, where string, args ...any) ([]Row, error) {
 		r.Files = int(files.Int64)
 		r.RunCache = runCache.String
 		r.CapFloor = capFloor.String
+		r.SelectionUnreported, r.SelectionExcluded = int(selectionUnreported.Int64), int(selectionExcluded.Int64)
+		r.SelectionExcludedRed, r.AuthoredFallback = selectionExcludedRed.String, authoredFallback.String
 
 		out = append(out, r)
 	}

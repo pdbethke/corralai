@@ -13,6 +13,7 @@ history of any release, `git log v0.3.4..v0.3.5`.
 
 ### Fixed
 
+- **On `--substrate workspace`, a restored file gets its mode back with its bytes.** A suite that deleted or replaced a file corral had overlaid left it restored as `0600`, so a `0755` script came back unexecutable. And a file corral could not write (`0444`) is no longer reported as a tree that could not be put back, when nothing in it had changed; the run still fails, saying the file could not be written.
 - **An unrecognised `MODEL_BACKEND` is refused.** `MODEL_BACKEND=OpenRouter`, `open-router` or `lmstudio` matched nothing and was ignored without a word, so a seat believed pinned to a gateway went to the vendor its name gives. The value is one of `ollama`, `openai`, `openrouter`, `gemini`, `anthropic` (alias `claude`), spelled exactly so; anything else stops the run before any spend.
 - **`corral ledger retract` can retract an entry again after its retraction was undone.** Retracting a retraction brings the entry back, and a further retraction of it was refused as "already retracted". The check now asks the same rule every reader uses.
 - **A ledger entry is always written inside the ledger directory.** An entry's file name was built from the scan's commit, a retraction's target or a checkpoint's head as given, so `--commit ../../../../x` wrote the entry outside the directory. Each part of the name now holds only letters, digits, `_` and `-`; the entry itself records what it was given.

@@ -289,8 +289,9 @@ of these has happened, with the evidence linked here:
   scopes a scan to one crate or package. Swift has a plugin and a `swift test`
   row (swift-testing and XCTest) and is **not yet proven**: corral's sandbox
   does not run it, so only `certify --repo --substrate workspace` accepts a
-  Swift file, and no audit with models has been run on a Swift repository, so
-  no Swift mutant has been graded. What has run is the runner fixtures (Swift
+  Swift file, and the only audits with models run on a Swift repository are the
+  maintainer's two of taplin/Lariat at `be0c5fd` (2026-11-21 and 2026-11-29,
+  three files each), neither on a public ledger branch. What else has run is the runner fixtures (Swift
   6.3.2, in a container), the free dry run and unit evidence pass on
   taplin/Lariat at `be0c5fd`, which the foreign sweep pins, and the CI
   provisioning block in clean `ubuntu:24.04` (Swift 6.3.2) and `ubuntu:26.04`

@@ -82,7 +82,7 @@ See also [Trust & security](/docs/concepts/trust-and-security/) and `SECURITY.md
   gate rejects thin evidence; it does not turn the exam into an exhaustive audit.
   See [the measurement limits](/docs/concepts/mutation-testing/#what-the-confidence-interval-does-and-does-not-mean).
 - **Individually proven tests are not a merge-ready bundle.** Review their
-  assertions and run them in your full suite. On unreleased main after rc.24,
+  assertions and run them in your full suite. Since rc.25,
   per-survivor runs with multiple proven tests also check the merged file once.
   `authored_together: fail` warns without changing the individual proven count or
   certification status; an absent field means not checked. Passing once does not

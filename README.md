@@ -593,8 +593,8 @@ test shows a distinction from one planted fault, not that the original program
 is correct or that the assertion matches its intended specification.
 
 **Review and integrate the tests, do not merge them blindly.** Tests that pass
-alone can interfere through fixtures, global state or execution order. On
-unreleased main after rc.24, per-survivor runs with multiple proven tests also
+alone can interfere through fixtures, global state or execution order. Since
+rc.25, per-survivor runs with multiple proven tests also
 run the merged file once against the unmodified code. `authored_together` is
 `pass`, `fail`, or absent when not checked; a failure warns without changing the
 individual proven count or certification status. A pass is not a flakiness

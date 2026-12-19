@@ -188,7 +188,7 @@ func AppendLedgerEntry(dir string, e LedgerEntry, signer LedgerSigner) (string, 
 	// parent, and the new entry's signature then vouches for a tampered
 	// predecessor — corral extending, and signing, a chain a verifier would
 	// already refuse. Found by a cold review, 2026-09-08 (R6).
-	prev := ""
+	prev, after := "", time.Time{}
 	if existing, err := ReadLedgerDir(dir); err != nil {
 		return "", err
 	} else if n := len(existing); n > 0 {
@@ -200,12 +200,12 @@ func AppendLedgerEntry(dir string, e LedgerEntry, signer LedgerSigner) (string, 
 		if err := RequireIntactChain(dir); err != nil {
 			return "", fmt.Errorf("%w — refusing to append, which would sign this chain as the new entry's history", err)
 		}
-		prev = existing[n-1].Hash
+		prev, after = existing[n-1].Hash, existing[n-1].Pushed
 		if err := requireRegisteredSigner(existing, signer); err != nil {
 			return "", err
 		}
 	}
-	return placeEntry(dir, e, prev, signer)
+	return placeEntry(dir, e, prev, after, signer)
 }
 
 // lockLedgerDir takes dir's exclusive writer lock and returns its release.
@@ -283,10 +283,14 @@ func requireRegisteredSigner(existing []LedgerEntry, signer LedgerSigner) error 
 	return fmt.Errorf("auditpush: key %s is not registered on this ledger, so the verifier would refuse its entries; register it with `corral ledger signer add` (signed by the root key) first", id)
 }
 
+// ledgerNow is the clock an entry's placement time is read from; a variable
+// so a test can place entries under a clock that runs backwards.
+var ledgerNow = time.Now
+
 // placeEntry hashes, signs and writes e linked to prev. It is the one
 // writer of entry files: AppendLedgerEntry links to the head, and
 // WriteCheckpoint places a genesis.
-func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (string, error) {
+func placeEntry(dir string, e LedgerEntry, prev string, after time.Time, signer LedgerSigner) (string, error) {
 	if p := EntryShapeProblem(e); p != "" {
 		return "", fmt.Errorf("auditpush: refusing to place %s", p)
 	}
@@ -311,7 +315,18 @@ func placeEntry(dir string, e LedgerEntry, prev string, signer LedgerSigner) (st
 	// whatever clock it was first written under. The run's own time is on
 	// the bundle (Scan.StartedAt); the uid keeps the identity the first
 	// push minted.
-	e.Pushed = time.Now().UTC().Truncate(time.Microsecond)
+	//
+	// "By construction" has to include the clock. Readers order the chain
+	// by Pushed, so an entry placed by a machine whose clock is behind the
+	// one that wrote the head sorted BEFORE the head it links to: every
+	// reader then found a broken chain and every writer was refused
+	// (CR-20261214-21). An entry is therefore never placed at or before its
+	// parent's Pushed (after): it takes the next microsecond instead, and
+	// the clock is believed only when it is ahead.
+	e.Pushed = ledgerNow().UTC().Truncate(time.Microsecond)
+	if !e.Pushed.After(after) {
+		e.Pushed = after.UTC().Truncate(time.Microsecond).Add(time.Microsecond)
+	}
 	if e.IsScan() && e.Bundle.Scan != (ScanRow{}) {
 		// The uid derives from the scan row and THIS Pushed — the promise
 		// RecomputeScanUID makes — so an entry re-linked elsewhere is
@@ -734,7 +749,7 @@ func WriteCheckpoint(dir string, signer LedgerSigner, rootPub ed25519.PublicKey)
 		}
 	}
 	cp := LedgerEntry{Kind: KindCheckpoint, Checkpoint: &Checkpoint{Head: head.Hash, Entries: len(entries), Through: head.Pushed, Signers: carried}}
-	name, err := placeEntry(dir, cp, "", signer)
+	name, err := placeEntry(dir, cp, "", time.Time{}, signer)
 	if err != nil {
 		return "", 0, err
 	}

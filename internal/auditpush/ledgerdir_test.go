@@ -331,7 +331,7 @@ func TestCheckpointIsAGenesisThatNamesWhatItReplaced(t *testing.T) {
 		t.Fatal("a checkpoint was appended to a chain")
 	}
 	entries, _ := ReadLedgerDir(dir)
-	if _, err := placeEntry(dir, LedgerEntry{Kind: KindCheckpoint, Checkpoint: &Checkpoint{Head: "x", Entries: 1}}, entries[len(entries)-1].Hash, signer); err != nil {
+	if _, err := placeEntry(dir, LedgerEntry{Kind: KindCheckpoint, Checkpoint: &Checkpoint{Head: "x", Entries: 1}}, entries[len(entries)-1].Hash, entries[len(entries)-1].Pushed, signer); err != nil {
 		t.Fatal(err)
 	}
 	checks, _ = VerifyLedgerDir(dir, pub)

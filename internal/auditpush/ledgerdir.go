@@ -189,9 +189,11 @@ func AppendLedgerEntry(dir string, e LedgerEntry, signer LedgerSigner) (string, 
 	// predecessor — corral extending, and signing, a chain a verifier would
 	// already refuse. Found by a cold review, 2026-09-08 (R6).
 	prev, after := "", time.Time{}
-	if existing, err := ReadLedgerDir(dir); err != nil {
+	existing, err := ReadLedgerDir(dir)
+	if err != nil {
 		return "", err
-	} else if n := len(existing); n > 0 {
+	}
+	if n := len(existing); n > 0 {
 		// The WHOLE chain, not just the head. Re-hashing only the head let a
 		// chain with an edited middle entry be extended and signed while the
 		// error text this would have printed spoke of "a chain that is
@@ -204,6 +206,16 @@ func AppendLedgerEntry(dir string, e LedgerEntry, signer LedgerSigner) (string, 
 		if err := requireRegisteredSigner(existing, signer); err != nil {
 			return "", err
 		}
+	}
+	// An entry that names another must name one THIS chain holds. `ledger
+	// append` re-links an entry here, which re-hashes it, so a review
+	// carried from another ledger arrives under a new hash and its
+	// adjudication, carried next, still names the old one. Placed, that
+	// adjudication made the chain fail verification, and the check below
+	// then refused every later writer (CR-20261214-22). Refused here the
+	// chain stays as it was.
+	if why := ledger.DanglingRef(existing, e); why != "" {
+		return "", fmt.Errorf("auditpush: refusing to append to %s: %s. An entry carried from another ledger is re-hashed as it is linked here, so one that names it must be made against its hash in THIS ledger (the name `corral ledger append` printed for it): run `corral review adjudicate` or `corral ledger retract` on this directory instead of appending the old entry", dir, why)
 	}
 	return placeEntry(dir, e, prev, after, signer)
 }

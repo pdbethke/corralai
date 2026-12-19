@@ -260,9 +260,7 @@ func TestRetractionIsAnEntryNotADeletion(t *testing.T) {
 	// A forged retraction — one that names a hash not in the chain, hand
 	// placed — is caught by the verifier by name.
 	forged := LedgerEntry{Kind: KindRetract, Retracts: "deadbeefdeadbeefdeadbeef", Reason: "forged"}
-	if _, err := AppendLedgerEntry(dir, forged, signer); err != nil {
-		t.Fatal(err)
-	}
+	handPlace(t, dir, forged, signer)
 	checks, _ = VerifyLedgerDir(dir, pub)
 	if last := checks[len(checks)-1]; !strings.Contains(last.Problem, "not an earlier entry of this chain") {
 		t.Errorf("a retraction of nothing must be a problem, got %+v", last)
@@ -438,9 +436,7 @@ func TestReviewAndAdjudicationAreEntriesBesideTheScans(t *testing.T) {
 		t.Errorf("adjudication note: %q", checks[3].Note)
 	}
 	// A hand-placed adjudication of a review that is not in the chain.
-	if _, err := AppendLedgerEntry(dir, LedgerEntry{Kind: KindAdjudication, Adjudication: &Adjudication{Adjudicates: "deadbeefdeadbeef#R1", Verdict: VerdictConfirmed, By: "x", Reason: "y"}}, signer); err != nil {
-		t.Fatal(err)
-	}
+	handPlace(t, dir, LedgerEntry{Kind: KindAdjudication, Adjudication: &Adjudication{Adjudicates: "deadbeefdeadbeef#R1", Verdict: VerdictConfirmed, By: "x", Reason: "y"}}, signer)
 	checks, _ = VerifyLedgerDir(dir, pub)
 	if last := checks[len(checks)-1]; !strings.Contains(last.Problem, "whose review is not an earlier entry") {
 		t.Errorf("must be a problem by name: %+v", last)
@@ -518,5 +514,20 @@ func TestReadRawLedgerDirIsTheFilesAsWritten(t *testing.T) {
 	if len(raw) != 2 || raw[0].Name != "a.json" || raw[1].Name != "b.json.gz" ||
 		!bytes.Equal(raw[0].Bytes, files["a.json"]) || !bytes.Equal(raw[1].Bytes, files["b.json.gz"]) {
 		t.Fatalf("raw entries %+v", raw)
+	}
+}
+
+// handPlace writes e after dir's head with the entry writer itself, past
+// AppendLedgerEntry, which refuses an entry naming nothing in the chain: how
+// a test puts a forged entry where the verifier must find it.
+func handPlace(t *testing.T, dir string, e LedgerEntry, signer LedgerSigner) {
+	t.Helper()
+	entries, err := ReadLedgerDir(dir)
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("handPlace: reading %s: %v (%d entries)", dir, err, len(entries))
+	}
+	head := entries[len(entries)-1]
+	if _, err := placeEntry(dir, e, head.Hash, head.Pushed, signer); err != nil {
+		t.Fatalf("handPlace: %v", err)
 	}
 }

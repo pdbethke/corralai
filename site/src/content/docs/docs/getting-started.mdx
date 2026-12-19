@@ -87,12 +87,13 @@ the first paid run. To run it on every pull request instead, see
 Rust is audited with `cargo test` or `cargo nextest run`. Two things differ from
 the other languages:
 
-- **The source's tests must live in a separate file it declares** —
-  `#[path = "foo_tests.rs"] mod tests;`, or `mod tests;` with rustc's default
-  module file. A file whose tests are an inline `#[cfg(test)] mod tests { … }`
-  block cannot be audited yet: corral would have to compose its test into the
-  source file itself, and that is not built. `--dry-run` lists those files as
-  excluded, with the reason `test-landing-not-built`.
+- **Where corral's test goes.** For a source that declares its tests in a
+  separate file (`#[path = "foo_tests.rs"] mod tests;`, or `mod tests;` with
+  rustc's default module file), corral appends its test to that file. For a
+  source whose tests are an inline `#[cfg(test)] mod tests { … }` block, or
+  that has none, it appends its test module to the source itself, in the copy
+  each run writes. Only a declaration naming a file outside the repository is
+  excluded: `--dry-run` lists it with the reason `test-landing-not-built`.
 - **The toolchain.** A stock rustup install lives under `$HOME`, which the jail
   cannot see. Either install a system-wide toolchain the jail can use
   (`RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo rustup-init
@@ -236,9 +237,10 @@ Haiku critiquing, say) off that single `ANTHROPIC_API_KEY`. Naming
 `--critic-model google/gemini-3.6-flash` plus `GEMINI_API_KEY` routes the critic to
 Gemini via the OpenAI-compatible Google endpoint — a real cross-vendor critic, writer and mutant-generator unchanged. A
 missing key fails the run closed instead of silently falling back. It supports
-seven languages — Go (`go test`, gotestsum), Python (pytest, unittest), Ruby
+eight languages — Go (`go test`, gotestsum), Python (pytest, unittest), Ruby
 (RSpec, minitest), JavaScript and TypeScript (`node --test`, jest, mocha,
-vitest), PHP (PHPUnit) and Rust (`cargo test`, `cargo nextest`) — with the
+vitest), PHP (PHPUnit), Rust (`cargo test`, `cargo nextest`) and Swift
+(`swift test`, on `certify --repo --substrate workspace` only) — with the
 language inferred from `--code`'s extension and the runner from your test
 command. What each runner can and cannot do is on
 [language support](/docs/language-support/).

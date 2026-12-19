@@ -224,14 +224,17 @@ workflow file; you name the seats, because corral has no default models.
    directory (creating the branch on first use) so the runner — a
    throwaway machine — has the repository's memory.
 2. **The audit runs on what changed.** With `diff-base` set, corral audits
-   the files the pull request touched, in the runner's jail, with the models
+   the files the pull request touched, in the runner's own checkout (the Action
+   passes `--substrate workspace`: the throwaway runner is the isolation, and
+   no jail is built), with the models
    you named through `mutant-model`, `writer-model`, `critic-model` and the
    key inputs. `min-kill-rate` and `max-proven-missed` make the verdict a
    required check: breach either and the step fails.
 3. **The review runs on the same change.** Set `reviewer-model` (and
    `verifier-model`) and the Action runs `corral review` over each top-level
-   directory the pull request changed, with API seats — a coding agent cannot
-   log in on a hosted runner, and the Action says so if you name one.
+   directory the pull request changed, with API seats, or with a coding-agent
+   seat when you give the Action its login (`claude-code-oauth-token`,
+   `codex-api-key`).
    `review-fail-on: reproduced` fails the check when a reproduced finding
    stands; `never` records and reports without failing.
 4. **Both verdicts land in the step summary** — the same text the terminal

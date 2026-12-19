@@ -401,13 +401,13 @@ limitation it exists to route around. Verified on
 `python-jsonschema/jsonschema`, which yields **0** audit candidates and 31
 Python files excluded as `no-paired-test`: the pre-flight runs.
 
-**Six of the seven languages.** Rust has no coverage pre-flight yet
-(`cargo llvm-cov` is not wired; see [language support](language-support.md)).
-The pre-flight is implemented for Go
+**Every language.** The pre-flight is implemented for Go
 (`go test -coverpkg=./... -coverprofile=…`), Python (`pytest`/`coverage run` +
 `coverage json`), Ruby (the stdlib `Coverage` module via `RUBYOPT`),
-JavaScript/TypeScript (`NODE_V8_COVERAGE`, built into Node) and PHP (pcov or
-Xdebug, injected with `PHP_INI_SCAN_DIR`). None of them asks the audited project
+JavaScript/TypeScript (`NODE_V8_COVERAGE`, built into Node), PHP (pcov or
+Xdebug, injected with `PHP_INI_SCAN_DIR`), Rust (`-C instrument-coverage`, read
+with the toolchain's `llvm-profdata` and `llvm-cov`) and Swift (the same two
+tools beside `swift`; see [language support](language-support.md)). None of them asks the audited project
 to install anything — no SimpleCov, no c8 or nyc, no phpunit.xml edit, no change
 to the tree under audit — because an auditor that requires a dependency before
 it will look at your repo is not much of an auditor.
@@ -1029,11 +1029,10 @@ is an hours-long run.
 An audit costs roughly **mutants × the runtime of the tests that execute the
 file**, per audited file: corral runs your suite once with coverage
 instrumentation (Python), or each test unit alone under coverage (every other
-language; unreleased), and grades each file against only the tests that
+language), and grades each file against only the tests that
 execute it. A unit that reported no evidence runs for every file, and a runner
 with no one-unit form (mocha, minitest) costs **mutants × the whole suite**.
-(Until this branch, only Python selected and everything else cost the whole
-suite.) Either way it
+Either way it
 is not proportional to the size of the diff; it is proportional to how long
 the graded tests take, multiplied by how many files the PR touched. The step
 summary's per-file line says which measurement produced its number.

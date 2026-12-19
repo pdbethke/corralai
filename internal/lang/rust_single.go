@@ -80,7 +80,7 @@ func nextestSingleCmd(testCmd []string, _, id string) ([]string, bool) {
 // nextestIndex is where nextest's word is in argv (`cargo nextest`, or the
 // cargo-nextest binary), -1 if neither.
 func nextestIndex(argv []string) int {
-	return firstIndex(wordIndex(argv, "nextest"), wordIndex(argv, "cargo-nextest"))
+	return firstIndex(subcommandIndex(argv, "cargo", "nextest"), subcommandIndex(argv, "cargo-nextest", "nextest"), wordIndex(argv, "cargo-nextest"))
 }
 
 // cargoKillerCmd narrows a `cargo test` run to the test its failure reader
@@ -265,7 +265,7 @@ func cargoSelectCmd(argv, ids []string) ([]string, bool) {
 }
 
 func isNextest(testCmd []string) bool {
-	return cmdHasWord(testCmd, "nextest") || cmdHasWord(testCmd, "cargo-nextest")
+	return nextestIndex(testCmd) >= 0
 }
 
 // splitAtDashDash splits argv at its first "--": head is cargo's side, tail

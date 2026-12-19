@@ -421,7 +421,7 @@ func nextestRunSplit(argv []string) (pre, opts, tail []string, ok bool) {
 	}
 	head, tail := splitAtDashDash(argv)
 	i := slices.Index(head, "run")
-	if i < 0 || wordIndex(head[:i], "nextest") < 0 && wordIndex(head[:i], "cargo-nextest") < 0 {
+	if i < 0 || nextestIndex(head[:i]) < 0 {
 		return nil, nil, nil, false
 	}
 	opts = head[i+1:]

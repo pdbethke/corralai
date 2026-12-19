@@ -395,10 +395,14 @@ func placeEntry(dir string, e LedgerEntry, prev string, after time.Time, signer 
 	// The file name: the placement time, then what the entry is about — a
 	// scan's commit and uid, a retraction's target, a checkpoint's replaced
 	// head — so a directory listing reads as the chain does.
-	middle, tail := "", ""
+	middle, tail, own := "", "", ""
 	switch e.Kind {
 	case KindRetract:
-		middle, tail = "retract", e.Retracts
+		// Its target, so the listing says what it retracts, and then its
+		// own hash: an entry can be retracted, restored and retracted
+		// again, and two retractions of one target placed inside one second
+		// shared a name, so the second was refused ("already exists").
+		middle, tail, own = "retract", e.Retracts, e.Hash
 	case KindCheckpoint:
 		middle, tail = "checkpoint", e.Checkpoint.Head
 	case KindSigner:
@@ -423,6 +427,9 @@ func placeEntry(dir string, e LedgerEntry, prev string, after time.Time, signer 
 	// `../../../../x` put the entry outside the ledger directory
 	// (CR-20261214-26). The name is a label; the entry inside is unchanged.
 	middle, tail = fileNamePart(middle), fileNamePart(tail)
+	if own != "" {
+		tail += "-" + fileNamePart(own)
+	}
 	// Gzipped: an entry with its events grain is ~550 KB of text and ~21 KB
 	// compressed (measured on a psf/requests scan, 26×), and DuckDB's
 	// read_json_auto reads .json.gz natively, so the branch pays for the
@@ -618,10 +625,13 @@ func WriteRetraction(dir, target, reason string, signer LedgerSigner) (string, e
 	if hash == "" {
 		return "", fmt.Errorf("auditpush: no entry %q in %s", target, dir)
 	}
-	for _, e := range entries {
-		if e.Kind == KindRetract && e.Retracts == hash {
-			return "", fmt.Errorf("auditpush: %.12s is already retracted", hash)
-		}
+	// "Already retracted" is the RULE's answer (ledger.Retracted), not "some
+	// retraction names it": a retraction that was itself retracted is not in
+	// force, and the entry it named is live again, so it can be retracted
+	// again. Asking the second question refused the redo of an entry every
+	// reader showed as live (CR-20261214-27).
+	if _, ok := ledger.Retracted(entries)[hash]; ok {
+		return "", fmt.Errorf("auditpush: %.12s is already retracted", hash)
 	}
 	return AppendLedgerEntry(dir, LedgerEntry{Kind: KindRetract, Retracts: hash, Reason: reason}, signer)
 }

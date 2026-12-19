@@ -632,6 +632,12 @@ func (w *WorkspaceRunner) applyRunRestore(ctx context.Context, files map[string]
 	// sandbox.GuardProcess.
 	sandbox.GuardProcess(cmd)
 	runErr := cmd.Run()
+	// Whatever the command left running goes with it, however it ended. A
+	// timeout or a stop line already killed the group; a command that exited
+	// on its own had not, and the background process it left (a watcher, a
+	// dev server, a daemonised build) stayed in the checkout the next mutant
+	// is written to and graded in (CR-20261214-29).
+	sandbox.KillLeftovers(cmd)
 	// Order matters, and this check comes FIRST. Once WaitDelay exists, Wait
 	// can return late for a reason that has nothing to do with the command:
 	// the command exited on its own schedule and a leaked descendant held the

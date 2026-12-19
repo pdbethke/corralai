@@ -54,3 +54,24 @@ func StopRun(cmd *exec.Cmd) {
 	}
 	_ = killProcGroup(cmd)
 }
+
+// KillLeftovers kills what a command GuardProcess guarded left running once
+// it has itself ended: the rest of its process group (the job object on
+// Windows). A timeout or a StopRun kills the group; a command that exited on
+// its own did not, and a background process it started lived on. For a
+// caller that runs the command in a tree other runs then use
+// (adequacy.WorkspaceRunner), that process reads and writes the tree of
+// every run after it.
+//
+// It is the group and not the tree: the command has been waited for, so its
+// descendants can no longer be found from it (killProcGroup's walk stops at
+// runDone for the reason given there). A process that had left the group, as
+// a `swift test` runner does, is therefore not reached once its parent has
+// exited. The group's id cannot have passed to another group while one of
+// its own members is alive, which is the only case with anything to kill.
+func KillLeftovers(cmd *exec.Cmd) {
+	if cmd.Process == nil {
+		return
+	}
+	_ = killProcGroup(cmd)
+}

@@ -323,7 +323,21 @@ func resolutionSource(reg *models.Registry) string {
 // fall through to the later steps and need a declaration of their own.
 func pinnedGateway(rs agentbackend.ResolvedSeat) (agentbackend.ResolvedSeat, bool, error) {
 	rs.DeclaredBy = agentbackend.DeclaredPinned
-	switch strings.TrimSpace(os.Getenv("MODEL_BACKEND")) {
+	pin := strings.TrimSpace(os.Getenv("MODEL_BACKEND"))
+	switch pin {
+	case "", "anthropic", "claude", "gemini":
+		// Unset, or a vendor pin: no gateway.
+	default:
+		// A value this switch does not know used to route nothing and say
+		// nothing, so `OpenRouter` or `open-router` left a seat the operator
+		// believed pinned to a gateway going to the vendor its name gives,
+		// with the audited source (CR-20261214-25). agentbackend.FromEnv,
+		// corral-agent's door, already refuses one; the values are its.
+		if pin != "ollama" && pin != "openrouter" && pin != "openai" {
+			return rs, false, fmt.Errorf("--%s %q: MODEL_BACKEND=%s is not a backend corral knows — it is one of ollama, openai, openrouter, gemini, anthropic (alias claude), spelled exactly so; correct it, or unset it if no gateway is pinned", rs.Flag, rs.Spec, pin)
+		}
+	}
+	switch pin {
 	case "ollama":
 		u := strings.TrimSpace(os.Getenv("OLLAMA_URL"))
 		if u == "" {

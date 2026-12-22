@@ -26,6 +26,7 @@ This table is what the code can do. What has been executed, and on which reposit
 | Add a file with no paired test to the audit when the evidence shows a test executes it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Read a file's functions and their branches (one mutant-generator seat per group of functions, a signature surface in the prompts, exam coverage) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Hand back the proven tests as one file | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Tell a test corral wrote that proved nothing from one the test command's filter skipped | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Coverage pre-flight | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Grade only the tests that run the file | ✓ | ✓ | ✓ | ✓ | ✓ (rspec) | ✓ | ✓ | ✓ |
 

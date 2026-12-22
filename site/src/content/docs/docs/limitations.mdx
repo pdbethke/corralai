@@ -123,7 +123,10 @@ Named, so they are not discovered one paid run at a time:
   `testpaths`, jest's `roots`) may not either. corral checks this by planting
   invalid source at that path; when your command does not react, the file is
   reported `[TEST UNSOUND]` and its proven count is withheld rather than printed
-  as zero. Scope the command to a directory, not a file.
+  as zero. Scope the command to a directory, not a file. A filter (`-run Unit`,
+  `-m unit`) can skip the authored test too, and corral finds that only after the
+  test is written: when it kills nothing, corral makes it fail on purpose and runs
+  your command again, and a run that still passes never ran it.
 - **One language per explicit test command** on `certify --repo`: a command after
   `--` grades every file, so it is refused when the scan spans more than one
   language. Omit it, or narrow the scan with `--path`.

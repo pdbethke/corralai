@@ -804,7 +804,14 @@ package reposcan
 // complete review that flagged nothing (CR-20261214-05). Such a verdict now
 // says CriticIncomplete; a cached one still claims the review. Behaviour
 // bump; the shape is unchanged.
-const VerdictGeneration = "71"
+// "72" (2026-12-22): an authored test the operator's command filtered out
+// (`go test -run Unit`, `pytest -m unit`) was counted as run, because the
+// control planted invalid source, which fails the build before any filter
+// applies. The file read as graded with zero proven. A pass that killed
+// nothing is now controlled with the authored test itself made to fail, and
+// such a file is TEST UNSOUND, its command to blame (CR-20261214-14).
+// Behaviour bump; the shape is unchanged.
+const VerdictGeneration = "72"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

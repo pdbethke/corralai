@@ -66,7 +66,12 @@ func nestedCommentEnd(b []byte, i int) (int, bool) {
 // punctuation. rawPrefix, when not empty, introduces a raw identifier that
 // is read as the name after it (Rust's r#name); "" for a language without.
 func identTokens(code, rawPrefix string) []string {
-	var toks []string
+	toks, _ := identTokenEnds(code, rawPrefix)
+	return toks
+}
+
+// identTokenEnds is identTokens with the offset just past each token.
+func identTokenEnds(code, rawPrefix string) (toks []string, ends []int) {
 	for i := 0; i < len(code); {
 		c := code[i]
 		switch {
@@ -77,24 +82,24 @@ func identTokens(code, rawPrefix string) []string {
 			for j < len(code) && identByte(code[j]) {
 				j++
 			}
-			toks = append(toks, code[i+len(rawPrefix):j])
+			toks, ends = append(toks, code[i+len(rawPrefix):j]), append(ends, j)
 			i = j
 		case identByte(c):
 			j := i
 			for j < len(code) && identByte(code[j]) {
 				j++
 			}
-			toks = append(toks, code[i:j])
+			toks, ends = append(toks, code[i:j]), append(ends, j)
 			i = j
 		case c == ':' && strings.HasPrefix(code[i:], "::"):
-			toks = append(toks, "::")
+			toks, ends = append(toks, "::"), append(ends, i+2)
 			i += 2
 		default:
-			toks = append(toks, string(c))
+			toks, ends = append(toks, string(c)), append(ends, i+1)
 			i++
 		}
 	}
-	return toks
+	return toks, ends
 }
 
 // skipSpaces is the offset of the first byte at or after i that is no space,

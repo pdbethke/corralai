@@ -165,6 +165,14 @@ var Capabilities = []Capability{
 	// The proven tests are handed back as one file: judged by merging two
 	// sample tests through ConcatAuthored, the fold every caller uses.
 	{Key: "merge", Title: "Hand back the proven tests as one file", Has: mergesTwoParts},
+	// The language can make an authored test fail when it runs, so a pass
+	// that killed nothing is told apart from a test the command filtered
+	// out (TestBreaker). Judged by breaking the sample file.
+	{Key: "filtered-test", Title: "Tell a test corral wrote that proved nothing from one the test command's filter skipped", Has: func(p Plugin) bool {
+		s := paritySamples[p.Name()]
+		_, ok := BreakTests(p, s.path, s.src)
+		return ok
+	}},
 	{Key: "coverage", Title: "Coverage pre-flight", Has: func(p Plugin) bool { _, ok := p.(CoverageReporter); return ok }},
 	// Row and Stock as a row capability's, so the support page names the
 	// runners that select when the stock command's does not (Ruby's stock

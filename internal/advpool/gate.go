@@ -896,7 +896,7 @@ func (s JailScorer) scoreAuthoredReport(ctx context.Context, codePath, code, tes
 	// unsound via the existing checks below, with no need to spend another
 	// jail run proving it twice.
 	if s.BaseFiles != nil && rep.Total > 0 {
-		reaches, verr := s.verifyAuthoredTestReaches(ctx, codePath, code, cmd)
+		reaches, verr := s.authoredTestRan(ctx, codePath, code, test, cmd, len(rep.Killed) > 0)
 		if verr != nil {
 			return adequacy.Report{}, fmt.Errorf("advpool: positive-control authored test: %w", verr)
 		}
@@ -1033,6 +1033,42 @@ func (s JailScorer) authoredWorkspace(codePath, content string) adequacy.Overlay
 	return s.Landing.authored(s.BaseFiles, codePath, authoredTestPath(s.Landing, codePath, s.DevTestPath, s.BaseFiles), content)
 }
 
+// authoredTestRan is the positive control of a scored authored pass: did cmd
+// run the authored test?
+//
+// When the pass killed something the test evidently ran, and invalid source at
+// its path (verifyAuthoredTestReaches) is control enough. When it killed
+// NOTHING there are two explanations, and invalid source cannot tell them
+// apart: the test ran and missed, or cmd's filter (`go test -run Unit`,
+// `pytest -m unit`) left it out, in which case the broken file still fails the
+// build or the collection and reads as "reached" while the writer is blamed
+// for a test nobody ran (CR-20261214-14). So the control there is the authored
+// test ITSELF, made to fail when it runs (lang.BreakTests), its names and
+// markers its own: a run that passes over it never ran it. That run replaces
+// the invalid-source one, since a command that never reads the file passes
+// over both, so it costs nothing extra.
+//
+// A test whose language cannot break it soundly (one meant to fail, a file
+// whose tests cannot be listed) keeps the invalid-source control, and the log
+// says a filter was not ruled out. An inline landing keeps its own control,
+// which already plants a test that runs.
+func (s JailScorer) authoredTestRan(ctx context.Context, codePath, code, test string, cmd []string, killed bool) (bool, error) {
+	if killed || s.Landing.Inline(codePath) {
+		return s.verifyAuthoredTestReaches(ctx, codePath, code, cmd)
+	}
+	path := authoredTestPath(s.Landing, codePath, s.DevTestPath, s.BaseFiles)
+	broken, ok := "", false
+	if p, known := golang.Detect(codePath); known {
+		broken, ok = golang.BreakTests(p, path, test)
+	}
+	if !ok {
+		log.Printf("advpool: %s: the authored test %s killed nothing, and corral cannot make it fail on purpose; checking only that the command reads the file, so a filter in the command that skips the test is not ruled out", codePath, path)
+		return s.verifyAuthoredTestReaches(ctx, codePath, code, cmd)
+	}
+	r, err := s.plantedReach(ctx, codePath, broken, cmd, "the run passed with the authored test made to fail")
+	return r.Outcome == ReachReached, err
+}
+
 // verifyAuthoredTestReaches is corral's POSITIVE CONTROL for a pool-authored
 // test scored in repo-aware mode: the same idea as adequacy.CanaryCode
 // (deliberately invalid source that any check genuinely reading a file MUST
@@ -1126,16 +1162,23 @@ func (s JailScorer) AuthoredTestReach(ctx context.Context, codePath, code string
 	if s.Landing.Inline(codePath) {
 		return s.inlineCanaryReach(ctx, codePath, code, cmd)
 	}
-	ws := s.authoredWorkspace(codePath, adequacy.CanaryCode).Base
+	return s.plantedReach(ctx, codePath, adequacy.CanaryCode, cmd, "the run passed with invalid source at the authored test's path")
+}
+
+// plantedReach runs cmd with content at the authored test's own path: a run
+// that fails or hangs reacted to it, and one that passes did not (passedDetail
+// is what the Reach then says).
+func (s JailScorer) plantedReach(ctx context.Context, codePath, content string, cmd []string, passedDetail string) (Reach, error) {
+	ws := s.authoredWorkspace(codePath, content).Base
 	passed, err := s.Jail.RunTest(ctx, ws, rewriteCmd(s.CommandRewrite, cmd))
 	if err != nil {
 		if errors.Is(err, adequacy.ErrTestTimeout) {
-			return Reach{Outcome: ReachReached}, nil // hung on the planted canary (invalid source) -> it reacted
+			return Reach{Outcome: ReachReached}, nil // hung on what was planted -> it reacted
 		}
 		return Reach{}, err
 	}
 	if passed {
-		return Reach{Outcome: ReachRunPassed, Detail: "the run passed with invalid source at the authored test's path"}, nil
+		return Reach{Outcome: ReachRunPassed, Detail: passedDetail}, nil
 	}
 	return Reach{Outcome: ReachReached}, nil
 }

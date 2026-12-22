@@ -44,18 +44,39 @@ func rustTestScan(src string) (names []string, caseGen bool) {
 	if !ok {
 		return nil, false
 	}
-	toks := rustTokens(code)
+	fns, caseGen, ok := rustTestFns(rustTokens(code))
+	if !ok {
+		return nil, false
+	}
+	seen := map[string]bool{}
+	for _, fn := range fns {
+		if !seen[fn.id] {
+			seen[fn.id] = true
+			names = append(names, fn.id)
+		}
+	}
+	return names, caseGen
+}
 
+// rustTestFn is one test function: its path within the file, the token that
+// is its name, and whether #[should_panic] is on it.
+type rustTestFn struct {
+	id          string
+	tok         int
+	shouldPanic bool
+}
+
+// rustTestFns walks the tokens of blanked code; see TestNamesInSource. ok is
+// false when the scan lost its place.
+func rustTestFns(toks []string) (fns []rustTestFn, caseGen, ok bool) {
 	type scope struct {
 		module bool   // a module body, where libtest collects
 		path   string // the module path within this file, for a module
 	}
 	scopes := []scope{{module: true}}
-	var out []string
-	seen := map[string]bool{}
-	marked := false
+	marked, shouldPanic := false, false
 	pendingMod, pendingMacro := "", ""
-	reset := func() { marked, pendingMod, pendingMacro = false, "", "" }
+	reset := func() { marked, shouldPanic, pendingMod, pendingMacro = false, false, "", "" }
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
 		cur := scopes[len(scopes)-1]
@@ -73,7 +94,7 @@ func rustTestScan(src string) (names []string, caseGen bool) {
 			continue
 		case "}":
 			if len(scopes) == 1 {
-				return nil, false
+				return nil, false, false
 			}
 			scopes = scopes[:len(scopes)-1]
 			reset()
@@ -107,11 +128,14 @@ func rustTestScan(src string) (names []string, caseGen bool) {
 				}
 			}
 			if depth > 0 {
-				return nil, false
+				return nil, false, false
 			}
 			if j == i+1 && rustTestAttr(attrPath) {
 				marked = true
 				caseGen = caseGen || rustCaseAttr(attrPath)
+			}
+			if j == i+1 && len(attrPath) == 1 && attrPath[0] == "should_panic" {
+				shouldPanic = true
 			}
 			i = k - 1
 			continue
@@ -134,19 +158,15 @@ func rustTestScan(src string) (names []string, caseGen bool) {
 			name := toks[i+1]
 			i++
 			if marked && cur.module {
-				id := rustJoin(cur.path, name)
-				if !seen[id] {
-					seen[id] = true
-					out = append(out, id)
-				}
+				fns = append(fns, rustTestFn{id: rustJoin(cur.path, name), tok: i, shouldPanic: shouldPanic})
 			}
-			marked = false
+			marked, shouldPanic = false, false
 		}
 	}
 	if len(scopes) != 1 {
-		return nil, false
+		return nil, false, false
 	}
-	return out, caseGen
+	return fns, caseGen, true
 }
 
 // rustTestAttr reports whether an attribute path marks a test function.

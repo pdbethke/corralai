@@ -48,7 +48,8 @@ func (swiftPlugin) TestNamesInSource(testPath, src string) []string {
 	if !ok {
 		return nil
 	}
-	return swiftTestIDs(target, identTokens(code, ""))
+	ids, _ := swiftTestFns(target, identTokens(code, ""))
+	return ids
 }
 
 // swiftTypeKeywords are the declarations whose braces open a type.
@@ -68,15 +69,16 @@ type swiftScope struct {
 	topLevel bool   // declared at the top of the file
 }
 
-// swiftTestIDs walks the tokens of blanked code; see TestNamesInSource.
-func swiftTestIDs(target string, toks []string) []string {
+// swiftTestFns walks the tokens of blanked code; see TestNamesInSource. fns
+// is the token that names each listed test's function.
+func swiftTestFns(target string, toks []string) (ids []string, fns []int) {
 	var scopes []swiftScope
-	var out []string
 	seen := map[string]bool{}
-	add := func(id string) {
+	add := func(id string, fn int) {
+		fns = append(fns, fn)
 		if !seen[id] {
 			seen[id] = true
-			out = append(out, id)
+			ids = append(ids, id)
 		}
 	}
 	var pending *swiftScope
@@ -118,7 +120,7 @@ func swiftTestIDs(target string, toks []string) []string {
 			continue
 		case "}":
 			if len(scopes) == 0 {
-				return nil
+				return nil, nil
 			}
 			scopes = scopes[:len(scopes)-1]
 			reset()
@@ -128,7 +130,7 @@ func swiftTestIDs(target string, toks []string) []string {
 			continue
 		case "#":
 			if i+1 < len(toks) && toks[i+1] == "if" {
-				return nil
+				return nil, nil
 			}
 			continue
 		case "@":
@@ -143,7 +145,7 @@ func swiftTestIDs(target string, toks []string) []string {
 			if i+1 < len(toks) && toks[i+1] == "(" {
 				end := skipGroup(i + 1)
 				if end < 0 {
-					return nil
+					return nil, nil
 				}
 				i = end
 			}
@@ -191,7 +193,7 @@ func swiftTestIDs(target string, toks []string) []string {
 			reset()
 		case t == "func":
 			if i+1 >= len(toks) {
-				return nil
+				return nil, nil
 			}
 			name := toks[i+1]
 			in := swiftScope{}
@@ -206,45 +208,45 @@ func swiftTestIDs(target string, toks []string) []string {
 				continue
 			}
 			if name == "`" || !isIdent(name) {
-				return nil
+				return nil, nil
 			}
 			i++
 			noParams := i+2 < len(toks) && toks[i+1] == "(" && toks[i+2] == ")"
 			switch {
 			case marked && depth == 0:
 				if !noParams {
-					return nil
+					return nil, nil
 				}
-				add(target + "." + name + "()")
+				add(target+"."+name+"()", i)
 			case marked:
 				if depth != 1 || !in.typ || !in.topLevel || in.generic || in.kind == "extension" || in.kind == "protocol" || in.xctest {
-					return nil
+					return nil, nil
 				}
 				if !noParams {
-					return nil
+					return nil, nil
 				}
-				add(target + "." + in.name + "/" + name + "()")
+				add(target+"."+in.name+"/"+name+"()", i)
 			default: // xcShaped
 				if !in.xctest || depth != 1 || !in.topLevel || in.generic || hidden || !noParams {
 					// An XCTest-shaped method this reader cannot vouch for.
-					return nil
+					return nil, nil
 				}
-				add(target + "." + in.name + "/" + name)
+				add(target+"."+in.name+"/"+name, i)
 			}
 			reset()
 		}
 	}
 	if len(scopes) != 0 || pending != nil {
-		return nil
+		return nil, nil
 	}
 	// A class that inherits from a class declared here inherits its tests,
 	// which `swift test list` lists under the subclass too.
 	for _, sup := range subclasses {
 		if classes[sup] {
-			return nil
+			return nil, nil
 		}
 	}
-	return out
+	return ids, fns
 }
 
 // swiftCode returns src with every comment, string literal (single-line,

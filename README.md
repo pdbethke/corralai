@@ -571,7 +571,9 @@ So corral writes its authored test into the directory your paired test already l
 in, and then *proves* the run reached it: it plants deliberately invalid source at
 that exact path and checks your unmodified command reacts. If it doesn't, the file is
 reported `[TEST UNSOUND]` and its proven count is **withheld** rather than reported
-as a clean zero.
+as a clean zero. When the authored test kills nothing, corral makes that same test
+fail on purpose and runs your command over it instead: if the run still passes, a filter in
+the command (`-run Unit`, `-m unit`) skipped it, and the file is reported the same way.
 
 **What varies is whether the authored test comes back sound — not whether corral can
 prove gaps once it does.** Measured by the maintainer on `src/flask/cli.py` in

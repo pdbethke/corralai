@@ -4358,7 +4358,11 @@ func inScanScope(scope, path string) bool {
 }
 
 // printWouldAudit names a dry run's jobs, in the order the scan would audit
-// them, each beside the test it would be graded against. It is the answer
+// them, each beside the test it is paired with. It says "paired with", not
+// "graded against": the real run decides which tests grade a file
+// (localExecutor.selectionFor), by the tests its coverage shows executing it,
+// or the whole suite without that evidence, and the pairing alone grades
+// only a file no test executes. It is the answer
 // the dry run exists to give — which files a paid run would spend on — and
 // it used to reach only --json, while the text output promised the jobs
 // "below" and listed the exclusions instead. Uncapped, unlike the exclusion
@@ -4372,7 +4376,7 @@ func printWouldAudit(w io.Writer, repoDir string, jobs []reposcan.Job) {
 	for _, j := range jobs {
 		switch {
 		case j.TestPath != "":
-			fmt.Fprintf(w, "    %s (%s) — graded against %s\n", j.Path, j.Lang, j.TestPath)
+			fmt.Fprintf(w, "    %s (%s) — paired with %s\n", j.Path, j.Lang, j.TestPath)
 		case j.CoveringTestPath != "":
 			fmt.Fprintf(w, "    %s (%s) — graded by the tests that cover it; a written test %s\n", j.Path, j.Lang, writtenTestGoes(repoDir, j.Path, j.CoveringTestPath))
 		default:

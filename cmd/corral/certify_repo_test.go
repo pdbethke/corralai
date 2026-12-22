@@ -5080,7 +5080,14 @@ func TestCertifyRepoDiffTouchingOnlyARefusedTestRunsNoSuite(t *testing.T) {
 // only the files it would NOT audit: on Warp, 25 jobs and twenty lines of
 // exclusions, none of them a job. The jobs only reached --json. A stranger's
 // first command has to name the files a paid run would audit, in the order
-// it would audit them, beside the test each is graded against.
+// it would audit them, beside the test each is paired with.
+//
+// Paired with, not "graded against": which tests grade a file is decided on
+// the real run (localExecutor.selectionFor), by the tests its coverage shows
+// executing it, or the whole suite without that evidence. The pairing alone
+// grades only a file no test executes. On expressjs/express with a --tests
+// map (2026-12-06) the line said "graded against test/res.send.js" while every
+// mutant of lib/response.js was graded by mocha's whole suite.
 func TestCertifyRepoDryRunNamesTheFilesItWouldAudit(t *testing.T) {
 	root := t.TempDir()
 	mustWrite(t, filepath.Join(root, "pkg", "big.go"), "package pkg\n\n"+strings.Repeat("// padding so this ranks first by size\n", 40))
@@ -5099,10 +5106,13 @@ func TestCertifyRepoDryRunNamesTheFilesItWouldAudit(t *testing.T) {
 	if !strings.Contains(s, "would audit 1 file(s), in rank order:") {
 		t.Fatalf("the dry run does not introduce the files it would audit:\n%s", s)
 	}
-	if !strings.Contains(s, "    pkg/big.go (go) — graded against pkg/big_test.go\n") {
-		t.Errorf("the dry run does not name its job with the test it is graded against:\n%s", s)
+	if !strings.Contains(s, "    pkg/big.go (go) — paired with pkg/big_test.go\n") {
+		t.Errorf("the dry run does not name its job with the test it is paired with:\n%s", s)
 	}
-	if strings.Contains(s, "pkg/small.go (go) — graded against") {
+	if strings.Contains(s, "graded against") {
+		t.Errorf("the dry run claims a job is graded against its paired test, which the real run's selection decides:\n%s", s)
+	}
+	if strings.Contains(s, "pkg/small.go (go) — paired with") {
 		t.Errorf("a file beyond --top was listed as one the run would audit:\n%s", s)
 	}
 }
@@ -5133,7 +5143,7 @@ func TestCertifyRepoPathBoundsTheScanToASubtree(t *testing.T) {
 		if !strings.Contains(s, "  scope: crates/one (--path)\n") {
 			t.Errorf("--path %s: the report does not say the scan was scoped:\n%s", scope, s)
 		}
-		if !strings.Contains(s, "    crates/one/a.go (go) — graded against crates/one/a_test.go\n") {
+		if !strings.Contains(s, "    crates/one/a.go (go) — paired with crates/one/a_test.go\n") {
 			t.Errorf("--path %s: the file inside the scope is not a job:\n%s", scope, s)
 		}
 		if strings.Contains(s, "crates/two/") || strings.Contains(s, "README.md") {

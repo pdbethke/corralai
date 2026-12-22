@@ -512,6 +512,9 @@ change (`143f4b98`'s code), lists 55 files under that reason and 4 under
     Sources/Vapor/HTTP/Headers/HTTPMediaType.swift (swift) — graded by the tests that cover it; a written test lands beside Tests/VaporTests/AddressConfigurationFlagTests.swift
 ```
 
+(A dry run now says `paired with` where the first file's line says `graded
+against`: which tests grade a file is decided on the real run.)
+
 The last line shows the rule's limit: vapor has no `HTTPMediaTypeTests.swift`,
 so the file named is the target's first in name order, which tests something
 else. The authored test is still a file of its own in `Tests/VaporTests/`.

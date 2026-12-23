@@ -287,15 +287,15 @@ of these has happened, with the evidence linked here:
   repositories is the record's Languages page. Rust audits only a source whose
   tests live in a separate file, and `certify --repo --path <dir>` (rc.20)
   scopes a scan to one crate or package. Swift has a plugin and a `swift test`
-  row (swift-testing and XCTest) and is **not yet proven**: corral's sandbox
-  does not run it, so only `certify --repo --substrate workspace` accepts a
+  row (swift-testing and XCTest) and is **proven by one local
+  run, not by a CI run**: corral's sandbox does not run it, so only `certify --repo --substrate workspace` accepts a
   Swift file, and the only audits with models run on a Swift repository are the
   maintainer's two of taplin/Lariat at `be0c5fd` (2026-11-21 and 2026-11-29,
-  three files each), neither on a public ledger branch. What else has run is the runner fixtures (Swift
-  6.3.2, in a container), the free dry run and unit evidence pass on
+  three files each), the second on the public ledger (`corral/ledger`). What
+  else has run is the runner fixtures (Swift 6.3.2, in a container), the free dry run and unit evidence pass on
   taplin/Lariat at `be0c5fd`, which the foreign sweep pins, and the CI
   provisioning block in clean `ubuntu:24.04` (Swift 6.3.2) and `ubuntu:26.04`
-  (Swift 6.4.2) containers (not yet in CI), and the three real-toolchain tests
+  (Swift 6.4.2) containers (CI has provisioned Swift since), and the three real-toolchain tests
   on Swift 6.4.2 in a container. Still
   ahead for Swift: running in the sandbox, whose copy of the repository leaves
   out the dependency checkouts SwiftPM resolved; adding a file to the audit by

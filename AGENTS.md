@@ -74,7 +74,8 @@ hand-written and are not, plus the licensing gate:
 | `self-audit.yml` | corral auditing corral. Non-blocking, label-gated, all-Gemini, `top: "1"`; provisions and checks the pinned Swift as `validate` does |
 | `release.yml` | on a `v*` tag: refuses a tag on an unmerged commit, verifies the console signature for the tag's version, publishes the GitHub Release once `validate` is green on the tag's commit or on a `main` that contains it |
 | `deploy-site.yml` | on `site/**` changes: site tests, Playwright, then deploys corralai.dev to Cloudflare Pages |
-| `cla.yml`, `sbom.yml`, `scorecard.yml` | CLA, SBOM, supply-chain scorecard |
+| `cla.yml` (`cla`) | on every pull request, `scripts/clacheck`: whoever opened it and every commit's author has an entry in `signatures/cla.json`, or is one of the three exempt accounts. An agent never signs for a person |
+| `sbom.yml`, `scorecard.yml` | SBOM, supply-chain scorecard |
 
 The test step runs `go test ./... -v` **on purpose**: plain `go test` never
 prints SKIP markers, and a sandbox test that silently skips is indistinguishable

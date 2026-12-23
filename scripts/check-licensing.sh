@@ -29,7 +29,7 @@ grep -qi 'commercial' NOTICE 2>/dev/null || note "NOTICE missing commercial-lice
 # 4. CONTRIBUTING + CLA in place.
 [ -f CONTRIBUTING.md ] || note "CONTRIBUTING.md missing"
 [ -f CLA.md ] || note "CLA.md missing"
-[ -f .github/workflows/cla.yml ] || note ".github/workflows/cla.yml missing"
+grep -q 'go run ./scripts/clacheck ' .github/workflows/cla.yml 2>/dev/null || note ".github/workflows/cla.yml missing, or does not run scripts/clacheck"
 
 # 5. README no longer advertises MIT.
 grep -q 'Plain MIT' README.md 2>/dev/null && note "README still says 'Plain MIT'"

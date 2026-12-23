@@ -12,12 +12,18 @@ hosted-service use). For contributions to flow into both, we need a one-time
 **Contributor License Agreement** from each contributor. You keep ownership of
 your work; you grant the maintainer the right to license it under both.
 
-The first time you open a pull request, a bot will ask you to sign by commenting:
+The full text is in [CLA.md](CLA.md). You sign it by adding an entry for yourself
+to `signedContributors` in [`signatures/cla.json`](signatures/cla.json), in your
+first pull request:
 
-> I have read the CLA Document and I hereby sign the CLA
+```json
+{"name":"<your login>","id":<your GitHub id>,"statement":"I have read the CLA Document and I hereby sign the CLA"}
+```
 
-The full text is in [CLA.md](CLA.md). It's a one-time signature covering all your
-future contributions.
+The `cla` check on the pull request fails until the entry is there and prints it
+filled in, ready to paste. Everyone who authored a commit in the pull request must
+have signed, and each person signs in a pull request of their own. It's a one-time
+signature covering all your future contributions.
 
 ## Workflow
 

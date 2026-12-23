@@ -1,46 +1,53 @@
-name: "CLA Assistant"
-on:
-  issue_comment:
-    types: [created]
-  pull_request_target:
-    types: [opened, closed, synchronize]
+name: CLA
 
-# Least privilege: this workflow never checks out PR code (no actions/checkout
-# step exists here — do not add one on pull_request_target without re-reading
-# that decision), so it is a supply-chain exposure at worst, not a live
-# injection path. `actions: write` was unused — contributor-assistant only
-# needs to read the PR, write the signature commit, comment, and set a status.
+# Fails a pull request whose authors have not signed CLA.md. The rule, and what
+# it cannot do, is in scripts/clacheck/main.go; how to sign is in CONTRIBUTING.md.
 #
-# The grants sit on the job, not the workflow, so a job added later starts
-# read-only rather than inheriting them.
+# `pull_request` and a read-only token, on purpose. The action this replaced
+# ran on the privileged event that GitHub refuses on public repositories by
+# default, and was archived by its owner. TestNoWorkflowTriggersOnPullRequestTarget
+# keeps that event out of every workflow here.
+#
+# `cla` is meant to be a REQUIRED status check, so it has no path filter: a
+# required check that never runs blocks the merge, and one that is not required
+# can stop working without anyone seeing it.
 permissions:
   contents: read
 
+on:
+  pull_request:
+    branches: [main]
+
 jobs:
-  CLAAssistant:
+  cla:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write
-      pull-requests: write
-      statuses: write
+      contents: read
+      pull-requests: read # lists the pull request's commits
     steps:
-      - name: "CLA Assistant"
-        if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') || github.event_name == 'pull_request_target'
-        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The merge commit: HEAD is the tree as the pull request leaves it, and
+      # its first parent is the branch being merged into.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path-to-signatures: 'signatures/cla.json'
-          path-to-document: 'https://github.com/pdbethke/corralai/blob/main/CLA.md'
-          branch: 'main'
-          # contributor-assistant resolves each commit to
-          #   commit.author.user || commit.committer.user || commit.author || commit.committer
-          # and matches the allowlist against `login || name` — CASE-SENSITIVELY,
-          # by exact string equality (patterns containing `*` become regexes).
-          #
-          # Claude-authored commits use `noreply@anthropic.com`, which IS linked
-          # to a real GitHub account (login `claude`, id 81847), so the LOGIN wins
-          # and the identity presented is lowercase `claude` — not the git author
-          # name "Claude". Exempt that login so AI-authored PRs don't hang on a CLA
-          # the human operator already signed.
-          allowlist: 'pdbethke,bot*,claude'
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # clacheck uses the standard library only
+      - name: Every author has signed the CLA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          set -euo pipefail
+          git show HEAD^1:signatures/cla.json > "$RUNNER_TEMP/base.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100" \
+            --jq '.[] | {sha, author}' > "$RUNNER_TEMP/commits.json"
+          go run ./scripts/clacheck -author "$AUTHOR" -author-id "$AUTHOR_ID" \
+            -commits "$RUNNER_TEMP/commits.json" -commit-count "$COMMITS" \
+            -base "$RUNNER_TEMP/base.json" -head signatures/cla.json

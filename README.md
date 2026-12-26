@@ -120,7 +120,10 @@ What each part is for, and the limits that apply:
   mutant the file's own tests miss, and the exact-name command runs the
   block's tests and nothing else. A free dry run on indexmap-rs/indexmap
   added `src/inner/extract.rs`, which has no test module, to the audit by
-  evidence. No audit with models has run on such a file yet. A test module
+  evidence. The first audit with models on inline-tested files was ripgrep's
+  `crates/globset` at `496a9db8` (2026-12-26): of 68 faults graded in `lib.rs`
+  and `glob.rs`, the crate's tests missed 11, and corral's tests proved all 11
+  ([the entry](https://corralai.dev/ledger/entry/2bdf84333f74.html)). A test module
   declared outside the repository is listed as `test-landing-not-built` and
   not audited. `certify --local` refuses a `.rs` file unless you pass
   `--repo-dir`.

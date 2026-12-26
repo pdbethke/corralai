@@ -9,6 +9,13 @@ still move between minor versions.
 Entries describe what changed for someone *using* the tool. For the full commit
 history of any release, `git log v0.3.4..v0.3.5`.
 
+## [Unreleased]
+
+### Fixed
+
+- **Rust: proven tests that import the same name in differently written `use` lines are handed back as a block that compiles.** corral merges a file's proven tests into one `corral_tests` block and removed an import only when two lines were identical, so `use super::GlobSet;` beside `use super::{Candidate, GlobSet};` stayed as both, which rustc refuses (E0252). Found auditing ripgrep's `crates/globset/src/lib.rs` at `496a9db8`: each of its 7 tests was proven on its own, and the merged block did not compile, which the run said. Each name is now imported once, and a group over several lines is read as the one import it is. A name two tests import from different paths (`std::fmt::Result` and `std::io::Result`), and an import with a block comment inside it, are not merged: that test is handed back as a block of its own, with the reason.
+- **One-time cache miss.** `reposcan.VerdictGeneration` is now 73, because a cached verdict can hold such a block.
+
 ## [v1.0.0-rc.40] — 2026-12-22
 
 ### Fixed

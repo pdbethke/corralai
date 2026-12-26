@@ -326,7 +326,6 @@ func rustDropAncestorGlobs(body string) string {
 }
 
 var (
-	rustUseRe   = regexp.MustCompile(`^use\s.*;$`)
 	rustFnRe    = regexp.MustCompile(`^(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+([A-Za-z_]\w*)`)
 	rustItemRe  = regexp.MustCompile(`^(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|type|union|mod|const|static(?:\s+mut)?)\s+([A-Za-z_]\w*)`)
 	rustMacroRe = regexp.MustCompile(`^macro_rules!\s*([A-Za-z_]\w*)`)
@@ -346,15 +345,16 @@ func rustLandedHeader(part string) (header, body string, ok bool) {
 
 // ConcatTests folds several proven landed blocks — each one LandTest wrapped
 // for the same landing — into one: the header (cfg, module, use line) once,
-// the bodies' `use` lines hoisted and de-duplicated, a colliding test whose
+// the bodies' `use` lines hoisted and each name bound once (rustUnionImports),
+// one name imported from two paths refused, a colliding test whose
 // name starts with `test` suffixed with its mutant id, any other colliding
 // name refused (it is the model's own helper, and renaming call sites is a
 // rewrite this merge does not make — see TestConcatenator). Parts landed under
 // different headers belong to different landings and are refused, as is a
 // part that is not a landed block.
 //
-// Nothing here changes a body's text beyond the renames: the parts were
-// proven as written.
+// Nothing here changes a body's text beyond the renames and the imports: the
+// parts were proven as written.
 func (rustPlugin) ConcatTests(parts []AuthoredPart) (string, error) {
 	header := ""
 	bodies := make([]AuthoredPart, 0, len(parts))
@@ -378,7 +378,8 @@ func (rustPlugin) ConcatTests(parts []AuthoredPart) (string, error) {
 		// renamed.
 		renameOnCollision: func(name string) bool { return strings.HasPrefix(name, "test") },
 		literals:          rustLiterals,
-	}, "", func(h []string) string { return strings.Join(h, "\n") })
+		precheck:          rustImportsClash,
+	}, "", rustUnionImports)
 	if err != nil {
 		return "", err
 	}

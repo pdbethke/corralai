@@ -3,6 +3,9 @@
 package lang
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -340,5 +343,129 @@ func TestARefusalSaysWhenTheBuildCannotReadDeclarations(t *testing.T) {
 	err := CheckTestLanding("src/foo.rs", pairing.Landing{Path: "src/foo.rs", Into: true, DeclarationsUnreadable: true})
 	if err == nil || !strings.Contains(err.Error(), "cannot read") || strings.Contains(err.Error(), "live in the file itself") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// rustMergeParts lands each body for one inline-tested source and merges
+// them, as the proven tests of one file are.
+func rustMergeParts(bodies ...string) (string, []AuthoredPart) {
+	r := rustPlugin{}
+	var parts []AuthoredPart
+	for i, b := range bodies {
+		parts = append(parts, AuthoredPart{MutantID: fmt.Sprintf("s0/m%d", i+1), Source: r.LandTest(b, 0, "")})
+	}
+	return ConcatAuthored(r, parts)
+}
+
+// TestRustMergeBindsEachImportOnce: two proven tests that import one name
+// through differently written `use` lines merge into a block that binds it
+// once. Kept as written, both lines are error E0252, and the operator was
+// handed a block that does not compile: the 2026-12-26 audit of ripgrep's
+// crates/globset/src/lib.rs, whose four import lines are the first case.
+func TestRustMergeBindsEachImportOnce(t *testing.T) {
+	const source = "pub mod glob { #[derive(Default)] pub struct Glob; }\n#[derive(Default)] pub struct GlobSet;\n#[derive(Default)] pub struct GlobSetBuilder;\n#[derive(Default)] pub struct Candidate;\n"
+	use := func(imports, names string) string {
+		return imports + "\n#[test]\nfn " + names + "() {}\n"
+	}
+	for name, c := range map[string]struct {
+		parts []string
+		want  []string // lines the merged block holds exactly once
+		gone  []string
+	}{
+		"ripgrep's globset": {
+			[]string{use("use crate::glob::Glob;\nuse super::GlobSet;", "a"), use("use super::GlobSetBuilder;", "b"), use("use super::{Candidate, GlobSet};", "c")},
+			[]string{"use crate::glob::Glob;", "use super::GlobSet;", "use super::GlobSetBuilder;", "use super::Candidate;"},
+			[]string{"use super::{Candidate, GlobSet};"},
+		},
+		"a group first, then one of its names": {
+			[]string{use("use super::{Candidate, GlobSet};", "a"), use("use super::GlobSet;", "b")},
+			[]string{"use super::{Candidate, GlobSet};"},
+			[]string{"use super::GlobSet;"},
+		},
+		"a group laid out over lines": {
+			[]string{use("use super::{\n    Candidate,\n    GlobSet,\n};", "a"), use("use super::{GlobSet, GlobSetBuilder};", "b")},
+			[]string{"use super::GlobSetBuilder;"},
+			[]string{"use super::{GlobSet, GlobSetBuilder};"},
+		},
+		"self, a nested group and an alias": {
+			[]string{use("use std::fmt;\nuse std::collections::BTreeMap as Map;", "a"), use("use std::{fmt::{self, Write as _}, collections::{BTreeMap as Map, BTreeSet}};", "b")},
+			[]string{"use std::fmt;", "use std::fmt::Write as _;", "use std::collections::BTreeSet;"},
+			nil,
+		},
+		"line comments": {
+			[]string{use("use super::GlobSet; // the set", "a"), use("use super::{\n    Candidate, // a path\n    GlobSet,\n};", "b")},
+			[]string{"use super::GlobSet; // the set", "use super::Candidate;"},
+			nil,
+		},
+		"nothing shared is left as written": {
+			[]string{use("use super::{Candidate, GlobSet};", "a"), use("use std::{cmp::max, fmt};", "b")},
+			[]string{"use super::{Candidate, GlobSet};", "use std::{cmp::max, fmt};"},
+			nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			merged, extra := rustMergeParts(c.parts...)
+			if len(extra) != 0 {
+				t.Fatalf("every part must merge, carried out: %+v", extra)
+			}
+			for _, w := range c.want {
+				if n := strings.Count(merged, "\n"+w+"\n"); n != 1 {
+					t.Errorf("want the line %q once, got %d:\n%s", w, n, merged)
+				}
+			}
+			for _, g := range c.gone {
+				if strings.Contains(merged, "\n"+g+"\n") {
+					t.Errorf("%q binds a name already bound:\n%s", g, merged)
+				}
+			}
+			compileRustTests(t, source+merged)
+		})
+	}
+}
+
+// TestRustMergeRefusesOneNameFromTwoPaths: one name imported from two paths
+// cannot be bound twice in a module, and which one each test meant is not
+// something the merge may guess, so the later part is handed back apart.
+func TestRustMergeRefusesOneNameFromTwoPaths(t *testing.T) {
+	merged, extra := rustMergeParts(
+		"use std::fmt::Result;\n#[test]\nfn a() {}",
+		"use std::io::Result;\n#[test]\nfn b() {}",
+	)
+	if len(extra) != 1 || extra[0].MutantID != "s0/m2" || !strings.Contains(extra[0].Reason, "Result") {
+		t.Errorf("the second Result must be carried out, naming it; got %+v", extra)
+	}
+	if strings.Contains(merged, "std::io::Result") || !strings.Contains(merged, "use std::fmt::Result;") {
+		t.Errorf("merged block:\n%s", merged)
+	}
+}
+
+// TestRustMergeRefusesAnImportItCannotRead: an import the reader cannot split
+// into names is refused beside another part, since it may bind a name twice,
+// and a part alone is still handed back.
+func TestRustMergeRefusesAnImportItCannotRead(t *testing.T) {
+	odd := "use super::{Candidate /* the path */, GlobSet};\n#[test]\nfn a() {}"
+	if merged, extra := rustMergeParts(odd); len(extra) != 0 || !strings.Contains(merged, "/* the path */") {
+		t.Errorf("one part alone must be handed back as written, extra %+v:\n%s", extra, merged)
+	}
+	if _, extra := rustMergeParts("#[test]\nfn b() {}", odd); len(extra) != 1 || !strings.Contains(extra[0].Reason, "not one this merge reads") {
+		t.Errorf("want the unreadable import's part carried out, got %+v", extra)
+	}
+}
+
+// compileRustTests builds src as a test crate, where rustc is on PATH.
+func compileRustTests(t *testing.T, src string) {
+	t.Helper()
+	rustc, err := exec.LookPath("rustc")
+	if err != nil {
+		t.Skip("rustc is not on PATH; the merged block was read but not compiled")
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "lib.rs")
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(rustc, "--edition", "2021", "--test", "--emit=metadata", "--out-dir", dir, file) // #nosec G204 -- rustc from PATH on a file this test wrote
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("the merged block does not compile: %v\n%s\n%s", err, out, src)
 	}
 }

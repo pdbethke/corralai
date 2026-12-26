@@ -811,7 +811,14 @@ package reposcan
 // nothing is now controlled with the authored test itself made to fail, and
 // such a file is TEST UNSOUND, its command to blame (CR-20261214-14).
 // Behaviour bump; the shape is unchanged.
-const VerdictGeneration = "72"
+// "73" (2026-12-26): proven Rust tests that import one name through
+// differently written `use` lines were merged into a block that binds it
+// twice and does not compile (E0252; ripgrep's crates/globset/src/lib.rs).
+// Each name is now bound once, and one name from two paths is handed back as
+// a separate block, so a cached verdict can hold an AuthoredTest, and a
+// failed together-run, that this generation would not produce. Behaviour
+// bump; the shape is unchanged.
+const VerdictGeneration = "73"
 
 // VerdictShapeSHA256 fingerprints advpool.Verdict's serialized shape: every
 // exported field's name, type and json tag, sorted by name and hashed.

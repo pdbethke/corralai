@@ -112,7 +112,7 @@ func (f *fakeRunner) RunWith(ctx context.Context, dir string, env []string, argv
 	case argv[0] == "git" && argv[1] == "diff":
 		out := ""
 		for _, n := range f.ahead[dir] {
-			out += "scans/" + n + "\n"
+			out += "A\tscans/" + n + "\n"
 		}
 		return out, nil
 	case argv[0] == "git" && argv[1] == "commit":
@@ -1020,4 +1020,200 @@ func TestSettleDoesNotCopyARetractedEntry(t *testing.T) {
 	if len(f.with("corral", "ledger", "append")) != 0 {
 		t.Fatal("a retracted entry was copied")
 	}
+}
+
+// ledgerRepos is a bare remote whose corral/ledger holds one published entry,
+// and a checkout of it that is level with the remote: a campaign ledger
+// worktree at rest, on real git, with no network.
+func ledgerRepos(t *testing.T) (bare, checkout string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"} {
+		t.Setenv(k, v)
+	}
+	base := t.TempDir()
+	bare, checkout = filepath.Join(base, "bare.git"), filepath.Join(base, "checkout")
+	git(t, base, "init", "--bare", "-q", bare)
+	git(t, base, "clone", "-q", bare, checkout)
+	git(t, checkout, "checkout", "-q", "-b", ledgerBranch)
+	writeEntry(t, checkout, publishedEntry, testSHA, "")
+	git(t, checkout, "add", auditpush.ScansSubdir)
+	git(t, checkout, "commit", "-q", "-m", "an audit")
+	git(t, checkout, "push", "-q", "-u", "origin", "HEAD:"+ledgerBranch)
+	return bare, checkout
+}
+
+const (
+	publishedEntry  = "20261110T000000Z-published.json"
+	checkpointEntry = "20261124T000000Z-checkpoint.json"
+)
+
+func writeCheckpoint(t *testing.T, ledger string) {
+	t.Helper()
+	raw, err := json.Marshal(auditpush.LedgerEntry{Format: auditpush.LedgerFileFormat, Kind: auditpush.KindCheckpoint,
+		Checkpoint: &auditpush.Checkpoint{Head: "h1", Entries: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ledger, auditpush.ScansSubdir, checkpointEntry), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func revParse(t *testing.T, dir, rev string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "rev-parse", rev).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// A campaign ledger worktree only ever GAINS audits. On 2026-11-24 the ledgers
+// were checkpointed elsewhere and the resulting files copied into these
+// worktrees, whose git HEAD stayed behind. The campaign committed the
+// deletions and the checkpoint as a new audit, was rejected, and failed twice
+// more trying to re-link files that were gone and a checkpoint that cannot be
+// appended. Each case must now be refused with nothing committed, reset or
+// pushed.
+func TestPublishRefusesALedgerChangeThatIsNotANewAudit(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(t *testing.T, dir string)
+		names  string
+	}{
+		{"a checkpoint copied in over the entries it pruned", func(t *testing.T, dir string) {
+			writeCheckpoint(t, dir)
+			if err := os.Remove(filepath.Join(dir, "scans", publishedEntry)); err != nil {
+				t.Fatal(err)
+			}
+		}, publishedEntry},
+		{"a published entry deleted", func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "scans", publishedEntry)); err != nil {
+				t.Fatal(err)
+			}
+		}, publishedEntry},
+		{"a published entry rewritten", func(t *testing.T, dir string) {
+			writeEntry(t, dir, publishedEntry, "ffff", "")
+		}, publishedEntry},
+		{"an unpublished checkpoint", writeCheckpoint, checkpointEntry},
+		{"a deletion already committed", func(t *testing.T, dir string) {
+			git(t, dir, "rm", "-q", "scans/"+publishedEntry)
+			git(t, dir, "commit", "-q", "-m", "an earlier run's mistake")
+		}, publishedEntry},
+		{"a checkpoint already committed", func(t *testing.T, dir string) {
+			writeCheckpoint(t, dir)
+			git(t, dir, "add", "scans")
+			git(t, dir, "commit", "-q", "-m", "an earlier run's mistake")
+		}, checkpointEntry},
+		{"a published entry renamed in a commit", func(t *testing.T, dir string) {
+			git(t, dir, "mv", "scans/"+publishedEntry, "scans/20261111T000000Z-renamed.json")
+			git(t, dir, "commit", "-q", "-m", "renamed")
+		}, publishedEntry},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			bare, dir := ledgerRepos(t)
+			c.change(t, dir)
+			local, remote := revParse(t, dir, "HEAD"), revParse(t, bare, ledgerBranch)
+			err := publish(context.Background(), execRunner{echo: &bytes.Buffer{}}, dir, filepath.Join(t.TempDir(), "unplaced"), "m", &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), c.names) || !strings.Contains(err.Error(), dir) {
+				t.Errorf("want a refusal naming %s and %s, got: %v", c.names, dir, err)
+			}
+			if got := revParse(t, dir, "HEAD"); got != local {
+				t.Errorf("the worktree's HEAD moved from %s to %s", local, got)
+			}
+			if got := revParse(t, bare, ledgerBranch); got != remote {
+				t.Errorf("the remote moved from %s to %s", remote, got)
+			}
+		})
+	}
+}
+
+// The other side of the refusal: a new audit is published whether git sees it
+// as untracked, staged (a run that died between add and commit) or committed.
+func TestPublishStillPublishesANewAuditInEveryState(t *testing.T) {
+	const fresh = "20261230T000000Z-fresh.json"
+	for state, prepare := range map[string]func(t *testing.T, dir string){
+		"untracked": func(*testing.T, string) {},
+		"staged":    func(t *testing.T, dir string) { git(t, dir, "add", "scans") },
+		"committed": func(t *testing.T, dir string) {
+			git(t, dir, "add", "scans")
+			git(t, dir, "commit", "-q", "-m", "a run whose push failed")
+		},
+	} {
+		t.Run(state, func(t *testing.T) {
+			bare, dir := ledgerRepos(t)
+			writeEntry(t, dir, fresh, "ffff", "")
+			prepare(t, dir)
+			if err := publish(context.Background(), execRunner{echo: &bytes.Buffer{}}, dir, filepath.Join(t.TempDir(), "unplaced"), "m", &bytes.Buffer{}); err != nil {
+				t.Fatal(err)
+			}
+			revParse(t, bare, ledgerBranch+":scans/"+fresh) // fatal unless the remote now has it
+		})
+	}
+}
+
+// Both ledgers are checked before the run touches anything: corral's is
+// published last, so finding out there would leave the fork's ledger pushed
+// and a copy appended to a chain that is about to be thrown away.
+func TestRunRefusesADeletedEntryInEitherLedgerBeforeSpend(t *testing.T) {
+	for _, which := range []string{"ledger", "corral"} {
+		t.Run(which, func(t *testing.T) {
+			tg := validTarget()
+			l := newLayout(t, tg)
+			dir := map[string]string{"ledger": l.ledger, "corral": l.corral}[which]
+			f := newFake(t, l, tg)
+			f.hook = func(f *fakeRunner, d string, argv []string) (string, error, bool) {
+				if argv[0] == "git" && argv[1] == "status" && d == dir {
+					return "## corral/ledger...origin/corral/ledger\n D scans/" + publishedEntry + "\n", nil, true
+				}
+				return "", nil, false
+			}
+			_, _, err := runIt(t, f, tg, l)
+			if err == nil || !strings.Contains(err.Error(), publishedEntry) {
+				t.Fatalf("err %v", err)
+			}
+			if len(f.with("gh")) != 0 || len(f.with("corral")) != 0 || len(f.with("git", "push")) != 0 {
+				t.Fatalf("acted before refusing: %v", f.calls)
+			}
+		})
+	}
+}
+
+// The refusal tells the operator how to recover; replay 2026-11-24 whole
+// (checkpoint pushed from one checkout, its files copied into another) and
+// check that the advice leaves a worktree the campaign can publish from.
+func TestTheAdvisedResyncRecoversACheckpointedLedger(t *testing.T) {
+	bare, dir := ledgerRepos(t)
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, filepath.Dir(other), "clone", "-q", "-b", ledgerBranch, bare, other)
+	for _, d := range []string{other, dir} {
+		writeCheckpoint(t, d)
+		if err := os.Remove(filepath.Join(d, "scans", publishedEntry)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(t, other, "add", "scans")
+	git(t, other, "commit", "-q", "-m", "checkpoint")
+	git(t, other, "push", "-q", "origin", "HEAD:"+ledgerBranch)
+
+	run := func() error {
+		return publish(context.Background(), execRunner{echo: &bytes.Buffer{}}, dir, filepath.Join(t.TempDir(), "unplaced"), "m", &bytes.Buffer{})
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "reset --hard origin/"+ledgerBranch) {
+		t.Fatalf("want a refusal that says how to recover, got: %v", err)
+	}
+	git(t, dir, "fetch", "-q", "origin", ledgerBranch)
+	git(t, dir, "reset", "-q", "--hard", "origin/"+ledgerBranch)
+	const fresh = "20261230T000000Z-fresh.json"
+	writeEntry(t, dir, fresh, "ffff", "")
+	if err := run(); err != nil {
+		t.Fatalf("after the advised resync: %v", err)
+	}
+	revParse(t, bare, ledgerBranch+":scans/"+fresh)
+	revParse(t, bare, ledgerBranch+":scans/"+checkpointEntry)
 }

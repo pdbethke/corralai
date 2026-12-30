@@ -108,11 +108,14 @@ var allowedCommands = map[string]bool{
 	"gh repo": true, "corral --version": true,
 }
 
-// diffAddedArgv lists the entry files the worktree has that the remote branch
-// lacks. Three dots and --diff-filter=A: only files ADDED on this side since
-// the merge base, so a diverged remote's own files are never mistaken for ours.
-func diffAddedArgv() []string {
-	return []string{"git", "diff", "--name-only", "--diff-filter=A", "origin/" + ledgerBranch + "...HEAD", "--", auditpush.ScansSubdir}
+// diffUnpublishedArgv lists what the worktree's commits did to entry files
+// that the remote branch does not have. Three dots: only changes on THIS side
+// since the merge base, so a diverged remote's own files are never mistaken
+// for ours. Every kind of change is listed, not just additions, because a
+// deletion has to be seen to be refused; --no-renames reports a renamed entry
+// as the deletion and addition it is.
+func diffUnpublishedArgv() []string {
+	return []string{"git", "diff", "--name-status", "--no-renames", "origin/" + ledgerBranch + "...HEAD", "--", auditpush.ScansSubdir}
 }
 
 var combinedShort = regexp.MustCompile(`^-[A-Za-z]+$`)
@@ -195,7 +198,7 @@ func checkAllowed(argv []string) error {
 			return bad()
 		}
 	case "git diff":
-		if !reflect.DeepEqual(argv, diffAddedArgv()) {
+		if !reflect.DeepEqual(argv, diffUnpublishedArgv()) {
 			return bad()
 		}
 	}
@@ -426,6 +429,11 @@ func RunTarget(ctx context.Context, r Runner, t Target, campaignDir string, stdo
 		if err := checkOnlyScansDirty(ctx, r, d); err != nil {
 			return err
 		}
+		// Both ledgers, before anything is published: corral's is settled
+		// last, and by then the fork's would already have been pushed.
+		if _, _, _, err := unpublished(ctx, r, d); err != nil {
+			return err
+		}
 	}
 	if err := checkCorralVersion(ctx, r, root); err != nil {
 		return err
@@ -616,11 +624,27 @@ func checkOnlyScansDirty(ctx context.Context, r Runner, dir string) error {
 // worktree holds that the remote branch does not: new files in the tree and
 // files in commits it is ahead by. dirty is true only for changes under
 // scans/, the only thing publish commits.
+//
+// A campaign ledger worktree only ever GAINS audits, so any other change is
+// an error, whether it is in the tree or already committed: an entry deleted
+// or altered, or a checkpoint. Those are what a ledger rewritten elsewhere
+// looks like when its files are copied here without its commit. Publishing one
+// would delete entries from the public record under a message saying an audit
+// was recorded, and when the remote has moved it cannot be re-linked either
+// (a deleted file cannot be saved, a checkpoint cannot be appended).
 func unpublished(ctx context.Context, r Runner, dir string) (files []string, dirty, ahead bool, err error) {
 	prefix := auditpush.ScansSubdir + "/"
 	seen := map[string]bool{}
-	add := func(p string) {
-		if strings.HasPrefix(p, prefix) && !seen[p] {
+	var refused []string
+	add := func(p string, isNew bool) {
+		if !strings.HasPrefix(p, prefix) {
+			return
+		}
+		if !isNew {
+			refused = append(refused, p+" (entry changed or deleted)")
+			return
+		}
+		if !seen[p] {
 			seen[p] = true
 			files = append(files, p)
 		}
@@ -629,24 +653,53 @@ func unpublished(ctx context.Context, r Runner, dir string) (files []string, dir
 	if err != nil {
 		return nil, false, false, err
 	}
-	header, paths := parseStatus(out)
+	header, _ := parseStatus(out)
 	ahead = strings.Contains(header, "[ahead")
-	for _, p := range paths {
-		if strings.HasPrefix(p, prefix) {
-			dirty = true
+	for _, line := range strings.Split(out, "\n") {
+		if len(line) <= 3 || strings.HasPrefix(line, "## ") {
+			continue
 		}
-		add(p)
+		p := strings.TrimSpace(line[3:])
+		dirty = dirty || strings.HasPrefix(p, prefix)
+		// Untracked, or staged by a run that died before its commit.
+		add(p, line[:2] == "??" || line[:2] == "A ")
 	}
 	if ahead {
-		out, err := r.Run(ctx, dir, diffAddedArgv()...)
+		out, err := r.Run(ctx, dir, diffUnpublishedArgv()...)
 		if err != nil {
 			return nil, false, false, err
 		}
 		for _, line := range strings.Split(out, "\n") {
-			add(strings.TrimSpace(line))
+			if status, p, ok := strings.Cut(line, "\t"); ok {
+				add(strings.TrimSpace(p), status == "A")
+			}
 		}
 	}
+	for _, f := range files {
+		if !isEntryPath(f) {
+			continue // publish refuses the name itself before it would open the file
+		}
+		e, rerr := auditpush.ReadLedgerEntry(filepath.Join(dir, f))
+		if rerr != nil {
+			return nil, false, false, fmt.Errorf("campaign: reading unpublished entry %s in %s: %w", f, dir, rerr)
+		}
+		if e.Kind == auditpush.KindCheckpoint {
+			refused = append(refused, f+" (checkpoint)")
+		}
+	}
+	if len(refused) > 0 {
+		return nil, false, false, fmt.Errorf("campaign: %s holds ledger changes that are not new audits: %s; nothing was committed or pushed. "+
+			"If the ledger was checkpointed or edited elsewhere, first move any unpublished audit out of %s/, then bring this checkout level with its remote, which discards its own changes: git -C %s fetch origin %s && git -C %s reset --hard origin/%s "+
+			"(an untracked file the remote does not have survives that; move it away too)",
+			dir, strings.Join(refused, ", "), auditpush.ScansSubdir, dir, ledgerBranch, dir, ledgerBranch)
+	}
 	return files, dirty, ahead, nil
+}
+
+// isEntryPath reports whether f, a path git printed, is a plain entry file
+// directly under scans/.
+func isEntryPath(f string) bool {
+	return filepath.Dir(f) == auditpush.ScansSubdir && entryNameRE.MatchString(filepath.Base(f))
 }
 
 // publish commits and pushes whatever a ledger worktree holds that its remote
@@ -709,7 +762,7 @@ func publish(ctx context.Context, r Runner, dir, unplaced, msg string, stderr io
 	for _, f := range files {
 		// f came out of git's output; it must be a plain entry file directly
 		// under scans/ before any part of it becomes a path we write to.
-		if filepath.Dir(f) != auditpush.ScansSubdir || !entryNameRE.MatchString(filepath.Base(f)) {
+		if !isEntryPath(f) {
 			return fmt.Errorf("campaign: refusing to re-link %q: not a ledger entry file name", f)
 		}
 		raw, rerr := os.ReadFile(filepath.Join(dir, f)) // #nosec G304 -- listed by git in the ledger worktree
